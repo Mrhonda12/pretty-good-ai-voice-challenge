@@ -1,0 +1,501 @@
+"""Regression tests for the drain defect.
+
+Two real calls were answered, streamed thousands of frames, and produced
+nothing: the server Twilio reached had ``stream_handler=None`` and silently fell
+through to the diagnostic drain. These tests prove the production app now drives
+the real relay end to end, through the actual FastAPI WebSocket route.
+
+Only the two network peers are faked. The relay, transcript, orchestrator, and
+both protocol handlers are production code.
+"""
+
+import json
+import time
+from dataclasses import replace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from src import audio, safety
+from src.channels import InMemoryChannel
+from src.config import Config
+from src.live_call import LiveStreamHandler, build_production_app
+from src.mocks import FakeRealtimePeer
+from src.scenarios import SMOKE_TEST
+from src.server import MODE_PRODUCTION
+
+
+@pytest.fixture
+def live_config(monkeypatch, tmp_path):
+    for key, value in {
+        "TWILIO_ACCOUNT_SID": "AC" + "1" * 32,
+        "TWILIO_AUTH_TOKEN": "auth-token-material",
+        "TWILIO_FROM_NUMBER": "+15551234567",
+        "OPENAI_API_KEY": "sk-proj-keymaterial",
+        "PUBLIC_BASE_URL": "https://a1b2c3.ngrok-free.app",
+    }.items():
+        monkeypatch.setenv(key, value)
+    return replace(Config.load(), calls_dir=tmp_path)
+
+
+class FakeOpenAI:
+    """In-memory stand-in for the OpenAI realtime socket.
+
+    Hands out a fresh channel per connection, as production does -- reusing one
+    across calls would leave a second stream holding an already-closed socket.
+
+    Channels are created eagerly so a test can queue model events before the
+    handler has finished connecting; the channels are queues, so ordering holds.
+    """
+
+    def __init__(self, prepare: int = 2) -> None:
+        self.channels = [InMemoryChannel("realtime") for _ in range(prepare)]
+        self.peers = [FakeRealtimePeer(c) for c in self.channels]
+        self._opened = 0
+
+    async def open_channel(self, api_key, model, **kwargs):
+        if self._opened >= len(self.channels):
+            channel = InMemoryChannel("realtime")
+            self.channels.append(channel)
+            self.peers.append(FakeRealtimePeer(channel))
+        index = self._opened
+        self._opened += 1
+        self.peers[index].send_session_updated()
+        return self.channels[index]
+
+    @property
+    def channel(self) -> InMemoryChannel:
+        return self.channels[max(0, self._opened - 1)]
+
+    @property
+    def peer(self) -> FakeRealtimePeer:
+        return self.peers[max(0, self._opened - 1)]
+
+
+@pytest.fixture
+def fake_openai():
+    return FakeOpenAI()
+
+
+def wait_for_results(handler, count: int = 1, timeout: float = 5.0):
+    """Block until the handler has finished ``count`` call(s).
+
+    TestClient drives the handler on another thread, so the assertions must
+    wait for it rather than assume it finished when the socket closed.
+    """
+    deadline = time.time() + timeout
+    while len(handler.results) < count and time.time() < deadline:
+        time.sleep(0.01)
+    assert len(handler.results) >= count, (
+        f"handler produced {len(handler.results)} result(s), expected {count}"
+    )
+    return handler.results[-1]
+
+
+def twilio_start() -> str:
+    return json.dumps({
+        "event": "start",
+        "streamSid": "MZtest",
+        "start": {
+            "streamSid": "MZtest",
+            "callSid": "CAtest",
+            "mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000, "channels": 1},
+        },
+    })
+
+
+def twilio_media(timestamp: int = 20) -> str:
+    return json.dumps({
+        "event": "media",
+        "streamSid": "MZtest",
+        "media": {
+            "track": "inbound",
+            "timestamp": str(timestamp),
+            "payload": audio.encode_payload(audio.silence()),
+        },
+    })
+
+
+def twilio_stop() -> str:
+    return json.dumps({"event": "stop", "streamSid": "MZtest"})
+
+
+# --- the production app is wired --------------------------------------------
+
+def test_production_app_reports_production_mode(live_config):
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    body = TestClient(app).get("/health").json()
+
+    assert body["mode"] == MODE_PRODUCTION
+    assert body["relay_wired"] is True
+
+
+def test_production_app_handler_is_the_live_stream_handler(live_config):
+    _, handler = build_production_app(live_config, SMOKE_TEST)
+    assert isinstance(handler, LiveStreamHandler)
+    assert handler.scenario is SMOKE_TEST
+
+
+# --- the defect itself -------------------------------------------------------
+
+def test_media_stream_invokes_the_relay_not_the_drain(live_config, fake_openai):
+    """THE regression test. Frames must reach the relay, not be counted and binned."""
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    client = TestClient(app)
+    with client.websocket_connect("/media-stream") as ws:
+        ws.send_text(twilio_start())
+        for _ in range(5):
+            ws.send_text(twilio_media())
+        ws.send_text(twilio_stop())
+        result = wait_for_results(handler)
+
+    state = app.state.caller
+    assert state.frames_seen == 0, "the drain counter must stay untouched"
+    assert result["frames_to_model"] == 5, "inbound audio never reached the relay"
+
+
+def test_inbound_twilio_audio_reaches_the_openai_transport(live_config, fake_openai):
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with TestClient(app).websocket_connect("/media-stream") as ws:
+        ws.send_text(twilio_start())
+        ws.send_text(twilio_media())
+        ws.send_text(twilio_media())
+        ws.send_text(twilio_stop())
+        wait_for_results(handler)
+
+    appends = [m for m in fake_openai.channel.outbox if m.get("type") == "input_audio_buffer.append"]
+    assert len(appends) == 2
+    assert audio.decode_payload(appends[0]["audio"]) == audio.silence()
+
+
+def test_the_session_is_configured_with_scenario_instructions(live_config, fake_openai):
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with TestClient(app).websocket_connect("/media-stream") as ws:
+        ws.send_text(twilio_start())
+        ws.send_text(twilio_stop())
+        wait_for_results(handler)
+
+    updates = [m for m in fake_openai.channel.outbox if m.get("type") == "session.update"]
+    assert len(updates) == 1
+
+    session = updates[0]["session"]
+    assert session["type"] == "realtime"
+    assert session["audio"]["input"]["format"] == {"type": "audio/pcmu"}
+    assert session["audio"]["output"]["format"] == {"type": "audio/pcmu"}
+    assert SMOKE_TEST.persona.name in session["instructions"]
+    assert SMOKE_TEST.goal in session["instructions"]
+
+
+def test_openai_audio_is_emitted_back_to_twilio(live_config, fake_openai):
+    """The other direction: model audio must land on the Twilio socket."""
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with TestClient(app).websocket_connect("/media-stream") as ws:
+        ws.send_text(twilio_start())
+        ws.send_text(twilio_media())
+        fake_openai.peer.send_patient_turn("Hi, what time do you close Saturday?", audio_frames=3)
+        ws.send_text(twilio_media())
+        ws.send_text(twilio_stop())
+        # Frames the relay sent back arrive on this socket.
+        outbound = []
+        try:
+            for _ in range(3):
+                outbound.append(json.loads(ws.receive_text()))
+        except Exception:
+            pass
+        result = wait_for_results(handler)
+
+    assert result["frames_to_caller"] == 3
+    media = [m for m in outbound if m.get("event") == "media"]
+    assert media, "no media frames were sent back to Twilio"
+    assert media[0]["streamSid"] == "MZtest"
+
+
+# --- shutdown and artifacts --------------------------------------------------
+
+def test_twilio_stop_shuts_down_cleanly(live_config, fake_openai):
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with TestClient(app).websocket_connect("/media-stream") as ws:
+        ws.send_text(twilio_start())
+        ws.send_text(twilio_media())
+        ws.send_text(twilio_stop())
+        result = wait_for_results(handler)
+
+    assert result["termination_reason"] == "twilio-stop"
+    assert result["status"] == "completed"
+    assert app.state.caller.active_streams == 0
+    assert fake_openai.channel.closed, "the realtime socket must not be left open"
+
+
+def test_a_real_call_produces_transcript_artifacts(live_config, fake_openai):
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with TestClient(app).websocket_connect("/media-stream") as ws:
+        ws.send_text(twilio_start())
+        fake_openai.peer.send_agent_transcript("Riverside Family Medicine, how can I help?")
+        ws.send_text(twilio_media())
+        fake_openai.peer.send_patient_turn("What time do you close on Saturday?")
+        ws.send_text(twilio_media())
+        ws.send_text(twilio_stop())
+        result = wait_for_results(handler)
+
+    call_dir = live_config.calls_dir / result["call_id"]
+
+    assert (call_dir / "transcript.txt").exists()
+    assert (call_dir / "metadata.json").exists()
+    assert (call_dir / "events.json").exists()
+
+    transcript = (call_dir / "transcript.txt").read_text(encoding="utf-8")
+    assert "AGENT:" in transcript
+    assert "PATIENT:" in transcript
+
+    metadata = json.loads((call_dir / "metadata.json").read_text(encoding="utf-8"))
+    assert metadata["destination"] == safety.ASSESSMENT_NUMBER
+    assert metadata["turn_count"] >= 2
+    assert any("termination: twilio-stop" in note for note in metadata["notes"])
+
+
+def test_two_sequential_streams_each_get_their_own_session(live_config, fake_openai):
+    """A serving process stays up across calls; sessions must not bleed."""
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    client = TestClient(app)
+    for index in range(2):
+        with client.websocket_connect("/media-stream") as ws:
+            ws.send_text(twilio_start())
+            ws.send_text(twilio_media())
+            ws.send_text(twilio_stop())
+            wait_for_results(handler, count=index + 1)
+
+    assert len(handler.results) == 2
+    assert handler.results[0]["call_id"] != handler.results[1]["call_id"]
+
+
+async def test_artifacts_survive_the_task_being_cancelled(live_config, fake_openai):
+    """Twilio dropping the socket cancels this task. The transcript must still
+    be written: an await placed before the recording in the `finally` block
+    would re-raise CancelledError and silently lose every disconnected call."""
+    import asyncio
+
+    handler = LiveStreamHandler(
+        live_config, SMOKE_TEST, open_channel=fake_openai.open_channel
+    )
+
+    class HangingWebSocket:
+        def __init__(self):
+            self.closed = False
+
+        async def receive_text(self):
+            await asyncio.sleep(3600)  # never returns; the task gets cancelled
+
+        async def send_text(self, text):
+            pass
+
+        async def close(self):
+            self.closed = True
+
+    task = asyncio.create_task(handler.handle_media_stream(HangingWebSocket()))
+    await asyncio.sleep(0.1)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert handler.results, "cancellation lost the call record"
+    result = handler.results[-1]
+    call_dir = live_config.calls_dir / result["call_id"]
+    assert (call_dir / "transcript.txt").exists()
+    assert (call_dir / "metadata.json").exists()
+
+
+async def test_a_channel_close_that_raises_does_not_lose_the_call(live_config, fake_openai):
+    """Teardown failures must never mask the call result."""
+    import asyncio
+
+    handler = LiveStreamHandler(
+        live_config, SMOKE_TEST, open_channel=fake_openai.open_channel
+    )
+
+    class ExplodingWebSocket:
+        async def receive_text(self):
+            raise RuntimeError("twilio vanished")
+
+        async def send_text(self, text):
+            pass
+
+        async def close(self):
+            raise OSError("socket already gone")
+
+    await handler.handle_media_stream(ExplodingWebSocket())
+
+    assert handler.results
+    call_dir = live_config.calls_dir / handler.results[-1]["call_id"]
+    assert (call_dir / "metadata.json").exists()
+
+
+def test_the_call_is_recorded_before_any_socket_is_awaited():
+    """Ordering contract, asserted structurally.
+
+    Inside the cleanup block the recording must precede the awaits. If a future
+    edit moves a socket close above `results.append`, a cancelled task -- which
+    is what a Twilio disconnect produces -- would skip the recording entirely
+    and the call's transcript would be lost.
+    """
+    import inspect
+
+    source = inspect.getsource(LiveStreamHandler.handle_media_stream)
+    cleanup = source.split("finally:", 1)[1]
+
+    # Strip comments -- the block explains the hazard in prose, and the word
+    # "await" appearing there is not an await expression.
+    code_lines = [
+        line for line in cleanup.splitlines() if not line.strip().startswith("#")
+    ]
+
+    record_at = next(
+        i for i, line in enumerate(code_lines) if "self.results.append(result)" in line
+    )
+    close_at = next(
+        i for i, line in enumerate(code_lines) if "await self._close_quietly" in line
+    )
+
+    assert record_at < close_at, (
+        "the call must be recorded before any await in the cleanup block"
+    )
+    assert not any("await " in line for line in code_lines[:record_at]), (
+        "no await may precede the recording in the cleanup block"
+    )
+
+
+# --- Twilio call SID capture --------------------------------------------------
+
+def test_metadata_captures_the_call_sid_from_the_twilio_start_event(live_config, fake_openai):
+    """The serving process did not place the call, so the `start` event is its
+    only source for the SID. Without this, a real call wrote
+    "twilio_call_sid": null while the ledger had the real value."""
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with TestClient(app).websocket_connect("/media-stream") as ws:
+        ws.send_text(twilio_start())
+        ws.send_text(twilio_media())
+        ws.send_text(twilio_stop())
+        result = wait_for_results(handler)
+
+    metadata = json.loads(
+        (live_config.calls_dir / result["call_id"] / "metadata.json").read_text(encoding="utf-8")
+    )
+    assert metadata["twilio_call_sid"] == "CAtest"
+
+
+def test_call_sid_is_absent_rather_than_wrong_when_twilio_never_sends_start(
+    live_config, fake_openai
+):
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with TestClient(app).websocket_connect("/media-stream") as ws:
+        ws.send_text(twilio_stop())
+        result = wait_for_results(handler)
+
+    metadata = json.loads(
+        (live_config.calls_dir / result["call_id"] / "metadata.json").read_text(encoding="utf-8")
+    )
+    assert metadata["twilio_call_sid"] is None
+
+
+def test_metadata_carries_no_credentials(live_config, fake_openai):
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with TestClient(app).websocket_connect("/media-stream") as ws:
+        ws.send_text(twilio_start())
+        ws.send_text(twilio_stop())
+        result = wait_for_results(handler)
+
+    raw = (live_config.calls_dir / result["call_id"] / "metadata.json").read_text(encoding="utf-8")
+    assert "sk-proj-keymaterial" not in raw
+    assert "auth-token-material" not in raw
+    assert live_config.twilio_account_sid not in raw
+
+
+# --- artifact encoding ---------------------------------------------------------
+
+def test_transcript_is_written_as_utf8_without_a_bom(live_config, fake_openai):
+    """Call #3's transcript looked like mojibake in PowerShell 5.1, which
+    defaults to ANSI. The file itself was, and must stay, valid UTF-8."""
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with TestClient(app).websocket_connect("/media-stream") as ws:
+        ws.send_text(twilio_start())
+        fake_openai.peer.send_agent_transcript("Para espanol, oprima el dos — café naïve ’")
+        ws.send_text(twilio_media())
+        ws.send_text(twilio_stop())
+        result = wait_for_results(handler)
+
+    path = live_config.calls_dir / result["call_id"] / "transcript.txt"
+    raw = path.read_bytes()
+
+    assert not raw.startswith(b"\xef\xbb\xbf"), "a BOM would break other tools"
+    decoded = raw.decode("utf-8")  # strict: raises if the artifact is malformed
+    assert "—" in decoded and "é" in decoded and "’" in decoded
+
+
+# --- observability -----------------------------------------------------------
+
+def test_observability_line_reports_the_required_fields(live_config, fake_openai, caplog):
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with caplog.at_level("INFO"):
+        with TestClient(app).websocket_connect("/media-stream") as ws:
+            ws.send_text(twilio_start())
+            fake_openai.peer.send_agent_transcript("hello")
+            ws.send_text(twilio_media())
+            ws.send_text(twilio_stop())
+        wait_for_results(handler)
+
+    text = caplog.text
+    assert "openai_websocket_connected=true" in text
+    observability = [line for line in text.splitlines() if "OBSERVABILITY call_id=" in line]
+    assert observability, "no OBSERVABILITY summary line was emitted"
+
+    line = observability[0]
+    for field in (
+        "stream_started=",
+        "realtime_configured=",
+        "inbound_frames=",
+        "outbound_frames=",
+        "transcript_turns=",
+        "termination=",
+    ):
+        assert field in line, f"missing {field} in observability line"
+
+
+def test_observability_never_logs_audio_or_secrets(live_config, fake_openai, caplog):
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with caplog.at_level("DEBUG"):
+        with TestClient(app).websocket_connect("/media-stream") as ws:
+            ws.send_text(twilio_start())
+            fake_openai.peer.send_patient_turn("hello there", audio_frames=2)
+            ws.send_text(twilio_media())
+            ws.send_text(twilio_stop())
+        wait_for_results(handler)
+
+    text = caplog.text
+    assert "sk-proj-keymaterial" not in text
+    assert "auth-token-material" not in text
+    assert audio.encode_payload(audio.silence()) not in text

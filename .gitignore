@@ -1,0 +1,32 @@
+# Secrets -- never commit
+.env
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Raw intermediate audio (the mixed .mp3 IS a deliverable and is committed)
+calls/**/raw/
+
+# Mock-run output is debugging material, not a deliverable
+calls/mock-*/
+*.wav
+*.raw
+*.ulaw
+
+# Logs
+logs/
+
+# Persistent live-call ledger and other runtime state
+runtime/
+
+# OS
+.DS_Store
+Thumbs.db
+
+calls/

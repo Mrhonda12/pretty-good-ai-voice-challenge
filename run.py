@@ -171,6 +171,26 @@ def cmd_serve(host: str, port: int, scenario_id: str, diagnostic_drain: bool) ->
 
     cfg = Config.load(require_secrets=False)
 
+    # Refuse before printing a banner for a server that will not bind. An
+    # earlier process left on this port keeps answering /health, so everything
+    # downstream looks healthy while running someone else's scenario.
+    existing = occupant_of(host, port)
+    if existing is not None:
+        running = existing.get("scenario_id") or "unknown"
+        mode = existing.get("mode") or "unknown"
+        print(
+            f"\nRefusing to start: {host}:{port} is already in use.\n\n"
+            f"  Something is already listening there:\n"
+            f"    mode        {mode}\n"
+            f"    scenario    {running}\n"
+            f"    build       {existing.get('build_id') or 'unknown'}\n\n"
+            f"  You asked to serve '{scenario_id}'. Stop the existing server first,\n"
+            f"  or use a different --port. Starting here would leave the old\n"
+            f"  process handling calls under the wrong scenario.\n",
+            file=sys.stderr,
+        )
+        return 2
+
     if diagnostic_drain:
         stream_url = cfg.websocket_url or "wss://public-base-url-not-set.invalid/media-stream"
         app = create_app(AppState(stream_url=stream_url, diagnostic_drain=True))
@@ -201,8 +221,45 @@ def cmd_serve(host: str, port: int, scenario_id: str, diagnostic_drain: bool) ->
     print("  WS   /media-stream")
     print(f"\nTwiML will point Twilio at: {stream_url}")
     print("\nNo call is placed by running this server.\n")
-    uvicorn.run(app, host=host, port=port, log_level="info")
+
+    try:
+        uvicorn.run(app, host=host, port=port, log_level="info")
+    except SystemExit:
+        # uvicorn catches a bind failure itself, logs it, and exits. Without
+        # this the operator sees a full "PRODUCTION MODE ... Serving on ..."
+        # banner for a process that never bound, which is exactly how a stale
+        # server on the same port ended up serving a real call.
+        print(
+            f"\n  THIS SERVER DID NOT START. Something else owns {host}:{port}.\n"
+            f"  Whatever is listening there may be running a different scenario.\n\n"
+            f"  Stop it, then re-run. Check what is there with:\n"
+            f"    python run.py --check-readiness --scenario {scenario_id}\n",
+            file=sys.stderr,
+        )
+        return 2
     return 0
+
+
+def occupant_of(host: str, port: int) -> dict | None:
+    """What, if anything, is already serving on this port.
+
+    Returns its /health body, an empty dict if something is listening but not
+    answering, or None if the port is free.
+    """
+    import socket
+
+    probe_host = "127.0.0.1" if host in ("0.0.0.0", "", "::") else host
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(1.0)
+        if sock.connect_ex((probe_host, port)) != 0:
+            return None
+
+    try:
+        import httpx
+
+        return httpx.get(f"http://{probe_host}:{port}/health", timeout=3.0).json()
+    except Exception:
+        return {}
 
 
 def cmd_ledger_status() -> int:
@@ -356,8 +413,12 @@ def cmd_live_call(scenario_id: str, confirmed: bool) -> int:
     return asyncio.run(_run_live_call(cfg, runner, scenario))
 
 
-def build_readiness_report(cfg: Config):
-    """Assess whether a live call could actually be carried, without dialling."""
+def build_readiness_report(cfg: Config, scenario_id: str):
+    """Assess whether a live call could actually be carried, without dialling.
+
+    ``scenario_id`` is the one about to be dialled; the serving process must be
+    running that exact scenario, not merely *a* production relay.
+    """
     from src import readiness
     from src.preflight import derive_stream_url
 
@@ -366,23 +427,26 @@ def build_readiness_report(cfg: Config):
         cfg.server_host,
         cfg.server_port,
         derive_stream_url(cfg.public_base_url),
+        scenario_id,
     )
 
 
-def cmd_check_readiness() -> int:
+def cmd_check_readiness(scenario_id: str) -> int:
     """Run the readiness probes on their own. Dials nothing, costs nothing."""
     cfg = Config.load(require_secrets=False)
+    scenarios.get(scenario_id)  # fail early on a typo
 
     print("\n=== Live-call readiness ===\n")
     if not cfg.public_base_url:
         print("  [FAIL] PUBLIC_BASE_URL is not set; nothing to check.\n")
         return 1
 
-    report = build_readiness_report(cfg)
+    print(f"  checking against scenario: {scenario_id}\n")
+    report = build_readiness_report(cfg, scenario_id)
     print(report.render())
 
     if report.ready:
-        print("\n  READY. The serving path can carry a call.")
+        print(f"\n  READY. The serving path can carry an '{scenario_id}' call.")
         if report.warnings:
             print("  (with warnings above -- this says nothing about Twilio's own")
             print("   reachability, which only the tunnel evidence speaks to)")
@@ -497,7 +561,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.ledger_status:
         return cmd_ledger_status()
     if args.check_readiness:
-        return cmd_check_readiness()
+        return cmd_check_readiness(args.scenario)
     if args.live_preflight:
         return cmd_live_preflight(args.scenario)
     if args.check_twilio or args.check_openai or args.check_public_url:

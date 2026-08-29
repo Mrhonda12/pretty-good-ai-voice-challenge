@@ -28,6 +28,7 @@ from src.readiness import (
 )
 
 PUBLIC_URL = "https://craziness-agent-shamrock.ngrok-free.dev"
+SCENARIO = "appointment-new"
 STREAM_URL = "wss://craziness-agent-shamrock.ngrok-free.dev/media-stream"
 PORT = 8080
 
@@ -35,6 +36,8 @@ HEALTHY = {
     "status": "ok",
     "mode": "production",
     "relay_wired": True,
+    "scenario_id": SCENARIO,
+    "build_id": "abc123def456",
     "active_streams": 0,
     "stream_url": STREAM_URL,
 }
@@ -110,20 +113,20 @@ def test_an_http_status_error_is_never_a_tls_failure():
 # --- probe 1: local production health ---------------------------------------
 
 def test_local_health_passes_for_a_wired_production_server():
-    outcome = check_local_health("0.0.0.0", PORT, STREAM_URL, fetch=fetcher())
+    outcome = check_local_health("0.0.0.0", PORT, STREAM_URL, SCENARIO, fetch=fetcher())
     assert outcome.severity == OK
     assert "mode=production" in outcome.detail
 
 
 def test_local_health_fails_when_the_server_is_down():
-    outcome = check_local_health("0.0.0.0", PORT, STREAM_URL, fetch=fetcher(local=None))
+    outcome = check_local_health("0.0.0.0", PORT, STREAM_URL, SCENARIO, fetch=fetcher(local=None))
     assert outcome.severity == FAIL
     assert "no response" in outcome.detail
 
 
 def test_local_health_fails_for_a_diagnostic_drain_server():
     drain = dict(HEALTHY, mode="diagnostic-drain", relay_wired=False)
-    outcome = check_local_health("0.0.0.0", PORT, STREAM_URL, fetch=fetcher(local=drain))
+    outcome = check_local_health("0.0.0.0", PORT, STREAM_URL, SCENARIO, fetch=fetcher(local=drain))
 
     assert outcome.severity == FAIL
     assert "diagnostic-drain" in outcome.detail
@@ -131,7 +134,7 @@ def test_local_health_fails_for_a_diagnostic_drain_server():
 
 def test_local_health_fails_when_the_relay_is_not_wired():
     unwired = dict(HEALTHY, relay_wired=False)
-    outcome = check_local_health("0.0.0.0", PORT, STREAM_URL, fetch=fetcher(local=unwired))
+    outcome = check_local_health("0.0.0.0", PORT, STREAM_URL, SCENARIO, fetch=fetcher(local=unwired))
 
     assert outcome.severity == FAIL
     assert "relay_wired" in outcome.detail
@@ -140,7 +143,7 @@ def test_local_health_fails_when_the_relay_is_not_wired():
 def test_local_health_fails_on_a_stream_url_mismatch():
     """The server would tell Twilio to connect somewhere we are not."""
     wrong = dict(HEALTHY, stream_url="wss://some-other-tunnel.ngrok-free.dev/media-stream")
-    outcome = check_local_health("0.0.0.0", PORT, STREAM_URL, fetch=fetcher(local=wrong))
+    outcome = check_local_health("0.0.0.0", PORT, STREAM_URL, SCENARIO, fetch=fetcher(local=wrong))
 
     assert outcome.severity == FAIL
     assert "stream_url" in outcome.detail
@@ -148,9 +151,88 @@ def test_local_health_fails_on_a_stream_url_mismatch():
 
 def test_local_health_fails_when_status_is_not_ok():
     outcome = check_local_health(
-        "0.0.0.0", PORT, STREAM_URL, fetch=fetcher(local=dict(HEALTHY, status="degraded"))
+        "0.0.0.0", PORT, STREAM_URL, SCENARIO,
+        fetch=fetcher(local=dict(HEALTHY, status="degraded")),
     )
     assert outcome.severity == FAIL
+
+
+# --- the scenario-identity gate ---------------------------------------------
+
+def test_local_health_fails_when_the_server_runs_a_different_scenario():
+    """The bug this gate exists for.
+
+    `--serve --scenario appointment-new` failed to bind (WinError 10048), an
+    older server kept the port and kept answering /health, readiness passed on
+    "a production relay is listening", and a real call was billed running the
+    stale process's scenario.
+    """
+    stale = dict(HEALTHY, scenario_id="smoke")
+    outcome = check_local_health("0.0.0.0", PORT, STREAM_URL, "appointment-new", fetch=fetcher(local=stale))
+
+    assert outcome.severity == FAIL
+    assert "serving scenario is smoke" in outcome.detail
+    assert "appointment-new" in outcome.detail
+    assert "Restart the server" in outcome.extra
+
+
+def test_local_health_fails_when_the_server_reports_no_scenario():
+    """A server predating this field cannot prove what it is running."""
+    old = dict(HEALTHY)
+    del old["scenario_id"]
+    outcome = check_local_health("0.0.0.0", PORT, STREAM_URL, SCENARIO, fetch=fetcher(local=old))
+
+    assert outcome.severity == FAIL
+    assert "does not report which scenario" in outcome.detail
+
+
+def test_local_health_fails_when_scenario_id_is_null():
+    null_scenario = dict(HEALTHY, scenario_id=None)
+    outcome = check_local_health("0.0.0.0", PORT, STREAM_URL, SCENARIO, fetch=fetcher(local=null_scenario))
+
+    assert outcome.severity == FAIL
+
+
+def test_local_health_passes_when_the_scenario_matches():
+    outcome = check_local_health("0.0.0.0", PORT, STREAM_URL, SCENARIO, fetch=fetcher())
+
+    assert outcome.severity == OK
+    assert f"scenario={SCENARIO}" in outcome.detail
+
+
+def test_the_build_identifier_is_surfaced_for_diagnosis():
+    outcome = check_local_health("0.0.0.0", PORT, STREAM_URL, SCENARIO, fetch=fetcher())
+    assert "build=abc123def456" in outcome.detail
+
+
+def test_a_matching_scenario_makes_the_whole_assessment_ready():
+    assert assess(SCENARIO).ready
+
+
+def test_a_mismatched_scenario_blocks_the_whole_assessment():
+    """Every other check is green; the scenario alone must stop the call."""
+    report = assess("appointment-new", local=dict(HEALTHY, scenario_id="smoke"))
+
+    assert not report.ready
+    assert len(report.failures) == 1
+    assert report.failures[0].name == "local production server"
+    assert "serving scenario is smoke" in report.failures[0].detail
+
+
+def test_a_mismatch_blocks_even_when_the_tls_loopback_would_be_tolerated():
+    """The TLS warning must not paper over a wrong-scenario server."""
+    report = assess(
+        "appointment-new",
+        local=dict(HEALTHY, scenario_id="refill"),
+        public=tls_error(),
+    )
+    assert not report.ready
+
+
+def test_a_missing_scenario_id_blocks_the_whole_assessment():
+    stale = dict(HEALTHY)
+    del stale["scenario_id"]
+    assert not assess(SCENARIO, local=stale).ready
 
 
 def test_local_health_probes_loopback_when_bound_to_all_interfaces():
@@ -160,7 +242,7 @@ def test_local_health_probes_loopback_when_bound_to_all_interfaces():
         seen["url"] = url
         return HEALTHY
 
-    check_local_health("0.0.0.0", PORT, STREAM_URL, fetch=fetch)
+    check_local_health("0.0.0.0", PORT, STREAM_URL, SCENARIO, fetch=fetch)
     assert seen["url"] == "http://127.0.0.1:8080/health"
 
 
@@ -287,8 +369,10 @@ def test_public_loopback_fails_when_the_public_endpoint_is_in_drain_mode():
 
 # --- composite decision ------------------------------------------------------
 
-def assess(**kwargs):
-    return assess_readiness(PUBLIC_URL, "0.0.0.0", PORT, STREAM_URL, fetch=fetcher(**kwargs))
+def assess(expected_scenario: str = SCENARIO, **kwargs):
+    return assess_readiness(
+        PUBLIC_URL, "0.0.0.0", PORT, STREAM_URL, expected_scenario, fetch=fetcher(**kwargs)
+    )
 
 
 def test_everything_healthy_is_ready_with_no_warnings():
@@ -406,3 +490,48 @@ def test_readiness_holds_no_copy_of_the_allowlist():
     import inspect
 
     assert "8054398008" not in inspect.getsource(readiness)
+
+
+# --- the --serve port guard --------------------------------------------------
+
+def test_occupant_of_reports_none_for_a_free_port():
+    import run
+
+    # Port 1 is not something we will ever be serving on.
+    assert run.occupant_of("127.0.0.1", 1) is None
+
+
+def test_serve_refuses_when_the_port_is_already_taken(monkeypatch, capsys):
+    """The WinError 10048 case: refuse before printing a 'Serving on...' banner
+    for a process that will never bind."""
+    import run
+
+    monkeypatch.setattr(
+        run, "occupant_of",
+        lambda host, port: {"mode": "production", "scenario_id": "smoke", "build_id": "abc123"},
+    )
+
+    exit_code = run.cmd_serve("127.0.0.1", 8080, "appointment-new", diagnostic_drain=False)
+    output = capsys.readouterr().err
+
+    assert exit_code == 2
+    assert "already in use" in output
+    assert "smoke" in output
+    assert "appointment-new" in output
+    assert "Serving on" not in output
+
+
+def test_serve_proceeds_when_the_port_is_free(monkeypatch):
+    """Guard must not block a legitimate start."""
+    import run
+
+    started = {}
+    monkeypatch.setattr(run, "occupant_of", lambda host, port: None)
+
+    import uvicorn
+
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: started.update(kw))
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://abc.ngrok-free.app")
+
+    assert run.cmd_serve("127.0.0.1", 8080, "smoke", diagnostic_drain=True) == 0
+    assert started["port"] == 8080

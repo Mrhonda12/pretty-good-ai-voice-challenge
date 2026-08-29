@@ -816,3 +816,49 @@ def test_observability_never_logs_audio_or_secrets(live_config, fake_openai, cap
     assert "sk-proj-keymaterial" not in text
     assert "auth-token-material" not in text
     assert audio.encode_payload(audio.silence()) not in text
+
+
+# --- serving identity -----------------------------------------------------------
+
+def test_the_production_app_declares_its_scenario_on_health(live_config):
+    """The dialling process compares this against --scenario before dialling."""
+    app, _ = build_production_app(live_config, SMOKE_TEST)
+    body = TestClient(app).get("/health").json()
+
+    assert body["scenario_id"] == SMOKE_TEST.id
+    assert body["mode"] == MODE_PRODUCTION
+    assert body["relay_wired"] is True
+
+
+def test_two_servers_for_different_scenarios_are_distinguishable(live_config):
+    from src.scenarios import SUBMISSION_SCENARIOS
+
+    other = SUBMISSION_SCENARIOS["appointment-new"]
+    smoke_app, _ = build_production_app(live_config, SMOKE_TEST)
+    other_app, _ = build_production_app(live_config, other)
+
+    smoke_id = TestClient(smoke_app).get("/health").json()["scenario_id"]
+    other_id = TestClient(other_app).get("/health").json()["scenario_id"]
+
+    assert smoke_id == "smoke"
+    assert other_id == "appointment-new"
+    assert smoke_id != other_id
+
+
+def test_readiness_against_a_live_production_app_matches_only_its_own_scenario(live_config):
+    """End to end through the real app: the gate accepts the matching scenario
+    and refuses a different one."""
+    from src.readiness import FAIL, OK, check_local_health
+
+    app, _ = build_production_app(live_config, SMOKE_TEST)
+    client = TestClient(app)
+
+    def fetch(url, timeout=None):
+        return client.get("/health").json()
+
+    stream_url = live_config.websocket_url
+    assert check_local_health("0.0.0.0", 8080, stream_url, "smoke", fetch=fetch).severity == OK
+
+    mismatch = check_local_health("0.0.0.0", 8080, stream_url, "appointment-new", fetch=fetch)
+    assert mismatch.severity == FAIL
+    assert "serving scenario is smoke" in mismatch.detail

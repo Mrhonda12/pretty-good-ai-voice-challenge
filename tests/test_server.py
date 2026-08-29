@@ -104,6 +104,62 @@ def test_health_reports_the_mode_so_a_dialler_can_refuse():
     assert body["relay_wired"] is False
 
 
+def test_health_reports_the_scenario_it_is_serving():
+    """Without this a dialling process cannot tell one production server from
+    another, which is how a stale process ran the wrong scenario on a real call."""
+    async def handler(websocket):
+        await websocket.close()
+
+    client = TestClient(create_app(AppState(stream_handler=handler, scenario_id="appointment-new")))
+    body = client.get("/health").json()
+
+    assert body["scenario_id"] == "appointment-new"
+
+
+def test_health_reports_a_build_identifier():
+    client, _ = build_client()
+    build = client.get("/health").json()["build_id"]
+
+    assert isinstance(build, str) and build
+    assert " " not in build
+
+
+def test_build_identifier_is_read_without_a_subprocess():
+    """It comes out of .git directly -- no shell, no PATH, no injection.
+
+    Checked against the module namespace and the AST, not the source text: the
+    docstring legitimately says "no subprocess" while explaining the choice.
+    """
+    import ast
+    import inspect
+
+    import src.server as server
+
+    assert not hasattr(server, "subprocess"), "server imported subprocess"
+    assert not hasattr(server, "os"), "server imported os"
+
+    tree = ast.parse(inspect.getsource(server))
+    imported = {
+        alias.name.split(".")[0]
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+        for alias in node.names
+    }
+    assert "subprocess" not in imported
+
+
+def test_build_identifier_degrades_to_unknown_outside_a_checkout(monkeypatch, tmp_path):
+    import src.server as server
+
+    monkeypatch.setattr(server, "__file__", str(tmp_path / "src" / "server.py"))
+    assert server.build_identifier() == "unknown"
+
+
+def test_an_unconfigured_server_reports_no_scenario():
+    _, state = build_client()
+    assert state.scenario_id is None
+
+
 def test_health_reports_production_when_wired():
     async def handler(websocket):
         await websocket.close()

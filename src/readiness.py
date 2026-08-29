@@ -141,11 +141,20 @@ def check_local_health(
     host: str,
     port: int,
     expected_stream_url: str,
+    expected_scenario_id: str,
     *,
     fetch: Fetcher = http_get_json,
     timeout: float = DEFAULT_TIMEOUT,
 ) -> CheckOutcome:
-    """Confirm our own server is up, in production mode, and correctly wired."""
+    """Confirm our own server is up, in production mode, correctly wired, and
+    running the scenario the caller is about to dial for.
+
+    That last clause exists because "a production relay is listening" is not
+    the same question as "the relay I just started is listening". A `--serve`
+    that failed to bind (WinError 10048) leaves an *older* server owning the
+    port; readiness passed, a real call was placed, and the stale process ran
+    a different scenario against it.
+    """
     name = "local production server"
     probe_host = "127.0.0.1" if host in ("0.0.0.0", "", "::") else host
     url = f"http://{probe_host}:{port}/health"
@@ -184,7 +193,30 @@ def check_local_health(
             f"server says {actual_stream!r}, PUBLIC_BASE_URL implies {expected_stream_url!r}",
         )
 
-    return CheckOutcome(name, OK, f"mode=production relay_wired=true port={port}")
+    actual_scenario = body.get("scenario_id")
+    if actual_scenario is None:
+        return CheckOutcome(
+            name, FAIL,
+            "server does not report which scenario it is serving",
+            "It predates the scenario check. Restart it: "
+            f"python run.py --serve --scenario {expected_scenario_id}",
+        )
+    if actual_scenario != expected_scenario_id:
+        return CheckOutcome(
+            name, FAIL,
+            f"serving scenario is {actual_scenario}; requested live-call scenario "
+            f"is {expected_scenario_id}",
+            "Restart the server with the requested scenario: "
+            f"python run.py --serve --scenario {expected_scenario_id}   "
+            "(if the port is already taken, stop the old server first)",
+        )
+
+    build = body.get("build_id") or "unknown"
+    return CheckOutcome(
+        name, OK,
+        f"mode=production relay_wired=true scenario={actual_scenario} "
+        f"port={port} build={build}",
+    )
 
 
 # --- probe 2: ngrok agent ----------------------------------------------------
@@ -342,6 +374,7 @@ def assess_readiness(
     server_host: str,
     server_port: int,
     expected_stream_url: str,
+    expected_scenario_id: str,
     *,
     fetch: Fetcher = http_get_json,
     ngrok_api_url: str = NGROK_API_URL,
@@ -351,7 +384,8 @@ def assess_readiness(
 
     Decision:
 
-    * local health FAIL   -> not ready (fail closed)
+    * local health FAIL   -> not ready (fail closed). This includes the serving
+      process running a different scenario than the one about to be dialled.
     * ngrok agent FAIL    -> not ready (fail closed)
     * both OK, public OK  -> ready
     * both OK, public fails with a recognised local TLS handshake error
@@ -361,7 +395,12 @@ def assess_readiness(
     report = ReadinessReport()
 
     local = check_local_health(
-        server_host, server_port, expected_stream_url, fetch=fetch, timeout=timeout
+        server_host,
+        server_port,
+        expected_stream_url,
+        expected_scenario_id,
+        fetch=fetch,
+        timeout=timeout,
     )
     report.checks.append(local)
 

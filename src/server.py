@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable
 
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
@@ -53,6 +54,13 @@ class AppState:
     """
 
     stream_url: str = "wss://example.invalid/media-stream"
+    #: Which scenario THIS process will run when Twilio connects. Surfaced on
+    #: /health so a dialling process can refuse to dial a different one -- a
+    #: stale server on the same port once served `smoke` while the operator
+    #: believed they had started `appointment-new`, and a real call was billed
+    #: against the wrong scenario.
+    scenario_id: str | None = None
+    build_id: str = ""
     greeting_pause_seconds: int = 0
     stream_handler: Callable[[WebSocket], Any] | None = None
     diagnostic_drain: bool = False
@@ -72,6 +80,25 @@ class AppState:
         return MODE_UNCONFIGURED
 
 
+def build_identifier() -> str:
+    """Short git commit for this checkout, or "unknown".
+
+    Read straight out of .git rather than shelling out to git: no subprocess,
+    no PATH lookup, nothing to inject, and it works when git is absent.
+    """
+    try:
+        git_dir = Path(__file__).resolve().parent.parent / ".git"
+        head = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
+        if head.startswith("ref:"):
+            ref = head.partition(" ")[2].strip()
+            sha = (git_dir / ref).read_text(encoding="utf-8").strip()
+        else:
+            sha = head
+        return sha[:12] or "unknown"
+    except Exception:
+        return "unknown"
+
+
 def create_app(state: AppState | None = None) -> FastAPI:
     app = FastAPI(title="Synthetic Patient Voice Caller", version="0.3.0")
     app.state.caller = state or AppState()
@@ -83,6 +110,8 @@ def create_app(state: AppState | None = None) -> FastAPI:
             "status": "ok",
             "mode": s.mode,
             "relay_wired": s.stream_handler is not None,
+            "scenario_id": s.scenario_id,
+            "build_id": s.build_id or build_identifier(),
             "active_streams": s.active_streams,
             "streams_handled": s.streams_handled,
             "twiml_requests": s.twiml_requests,

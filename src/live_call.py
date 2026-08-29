@@ -262,6 +262,8 @@ def build_production_app(config: Config, scenario: Scenario):
     state = AppState(
         stream_url=config.websocket_url,
         stream_handler=handler,
+        # Declared so a dialling process can verify it matches before dialling.
+        scenario_id=scenario.id,
     )
     app = create_app(state)
     app.state.stream_handler = handler

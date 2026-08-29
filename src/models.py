@@ -58,6 +58,14 @@ class Scenario(BaseModel):
     fallback_behavior: list[str] = Field(
         default_factory=list, description="What to do if the primary goal is blocked."
     )
+    clarification_behavior: list[str] = Field(
+        default_factory=list,
+        description="How to ask for detail when the agent is vague. Patient-facing.",
+    )
+    recovery_behavior: list[str] = Field(
+        default_factory=list,
+        description="What to do when the agent misunderstands. Patient-facing.",
+    )
     edge_case_probe: str | None = Field(
         default=None, description="The specific weirdness this call is testing for."
     )
@@ -97,6 +105,10 @@ class Scenario(BaseModel):
             or "  (none)",
             behaviors=_bullets(self.behaviors) or "  (none)",
             fallback=_bullets(self.fallback_behavior) or "  (none)",
+            clarification=_bullets(self.clarification_behavior)
+            or "  - Ask them to be specific about days, times and names.",
+            recovery=_bullets(self.recovery_behavior)
+            or "  - Say plainly what you actually meant, once, without irritation.",
             stops=_bullets(self.stop_conditions) or "  - The agent has answered your question.",
         )
 
@@ -243,6 +255,12 @@ insurance ID unprompted.
 
 HOW TO STEER THIS CALL
 {behaviors}
+
+IF SOMETHING THEY SAY IS VAGUE
+{clarification}
+
+IF THEY MISUNDERSTAND YOU
+{recovery}
 
 IF YOU GET BLOCKED
 {fallback}

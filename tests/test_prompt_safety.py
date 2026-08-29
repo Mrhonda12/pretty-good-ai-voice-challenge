@@ -180,5 +180,7 @@ def test_the_reschedule_patient_still_asks_about_the_old_appointment():
     asks what happened to Tuesday, without knowing what the answer should be."""
     instructions = flat(RESCHEDULE.to_instructions())
 
-    assert "ask what happened to your original tuesday appointment" in instructions
-    assert "explicitly cancelled" not in instructions  # that phrasing is the grader's
+    assert "ask what happened to your original tuesday slot" in instructions
+    # The patient asks the question; it does not know the right answer.
+    assert "explicitly released" not in instructions  # that phrasing is the grader's
+    assert "double-booking" not in instructions       # that is a bug hypothesis

@@ -38,11 +38,21 @@ CONFIRM_FLAG = "--confirm-live-call"
 
 
 def cmd_list() -> int:
-    print("\nAvailable scenarios:\n")
-    for sid, scenario in scenarios.ALL_SCENARIOS.items():
-        print(f"  {sid:<16} {scenario.title}")
-        print(f"  {'':<16} category={scenario.category}  max={scenario.max_seconds}s")
-    print()
+    submission = scenarios.SUBMISSION_SCENARIOS
+    development = scenarios.DEVELOPMENT_SCENARIOS
+    width = max(len(sid) for sid in scenarios.ALL_SCENARIOS)
+
+    print(f"\nSUBMISSION SCENARIOS ({len(submission)})\n")
+    for index, (sid, scenario) in enumerate(submission.items(), start=1):
+        print(f"  {index:>2}. {sid:<{width}}  {scenario.title}")
+        print(f"      {'':<{width}}  {scenario.category}, up to {scenario.max_seconds}s")
+
+    print(f"\nDEVELOPMENT ONLY (not part of the {len(submission)})\n")
+    for sid, scenario in development.items():
+        print(f"      {sid:<{width}}  {scenario.title}")
+
+    print("\nInspect one without calling anything:")
+    print("  python run.py --dry-run --scenario appointment-new\n")
     return 0
 
 
@@ -419,7 +429,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Synthetic-patient voice caller (assessment line only)."
     )
-    parser.add_argument("--list", action="store_true", help="List available scenarios.")
+    parser.add_argument(
+        "--list",
+        "--list-scenarios",
+        dest="list",
+        action="store_true",
+        help="List available scenarios.",
+    )
     parser.add_argument("--preflight", action="store_true", help="Check config and safety guard.")
     parser.add_argument("--dry-run", action="store_true", help="Render a scenario offline.")
     parser.add_argument(

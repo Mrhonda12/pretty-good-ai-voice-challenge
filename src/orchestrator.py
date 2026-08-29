@@ -22,6 +22,7 @@ from src.channels import DuplexChannel
 from src.errors import CallTimeout, VoiceCallerError
 from src.models import CallMetadata, Scenario
 from src.realtime import RealtimeSession
+from src.recording import CallRecorder
 from src.relay import MediaRelay
 from src.telephony import CallPlacer, TwilioStream
 from src.transcript import TranscriptRecorder
@@ -41,6 +42,8 @@ class CallSession:
         self.call_id = f"{prefix}-{scenario.id}-{stamp}-{suffix}"
         self.directory = calls_dir / self.call_id
         self.transcript = TranscriptRecorder()
+        self.recorder = CallRecorder()
+        self.recording: dict = {}
         self.metadata = CallMetadata(
             call_id=self.call_id,
             scenario_id=scenario.id,
@@ -56,6 +59,26 @@ class CallSession:
     def write_artifacts(self, *, include_events: bool = True) -> dict[str, Path]:
         self.directory.mkdir(parents=True, exist_ok=True)
         written: dict[str, Path] = {}
+
+        # Audio first: it is the largest artifact and the one most worth saving
+        # from a call that ended badly. Failures inside the recorder are
+        # contained there, so a bad frame cannot cost us the transcript.
+        result = self.recorder.write(self.directory / "audio")
+        self.recording = {
+            "written": bool(result.written),
+            "agent_ms": result.agent_ms,
+            "patient_ms": result.patient_ms,
+            "combined_ms": result.combined_ms,
+            "truncated_ms": result.truncated_ms,
+        }
+        for name, path in result.written.items():
+            written[f"audio_{name}"] = path
+        if "combined" in result.written:
+            self.metadata.recording_path = "audio/combined.wav"
+        if "patient" in result.written:
+            self.metadata.patient_recording_path = "audio/patient.wav"
+        if "agent" in result.written:
+            self.metadata.agent_recording_path = "audio/agent.wav"
 
         transcript_path = self.artifact("transcript.txt")
         self.transcript.write(transcript_path)
@@ -146,6 +169,7 @@ class CallOrchestrator:
             session.transcript,
             max_seconds=scenario.max_seconds,
             idle_timeout=idle_timeout,
+            recorder=session.recorder,
         )
 
         session.metadata.status = "in-progress"

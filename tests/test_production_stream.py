@@ -452,6 +452,218 @@ def test_transcript_is_written_as_utf8_without_a_bom(live_config, fake_openai):
     assert "—" in decoded and "é" in decoded and "’" in decoded
 
 
+# --- recording -----------------------------------------------------------------
+
+def read_wav_info(path):
+    import wave
+
+    with wave.open(str(path), "rb") as handle:
+        return {
+            "channels": handle.getnchannels(),
+            "sampwidth": handle.getsampwidth(),
+            "framerate": handle.getframerate(),
+            "frames": handle.getnframes(),
+        }
+
+
+def test_a_real_call_writes_all_three_audio_files(live_config, fake_openai):
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with TestClient(app).websocket_connect("/media-stream") as ws:
+        ws.send_text(twilio_start())
+        ws.send_text(twilio_media(20))
+        fake_openai.peer.send_patient_turn("Hi there", audio_frames=3)
+        ws.send_text(twilio_media(40))
+        ws.send_text(twilio_stop())
+        result = wait_for_results(handler)
+
+    audio_dir = live_config.calls_dir / result["call_id"] / "audio"
+    for name in ("agent.wav", "patient.wav", "combined.wav"):
+        assert (audio_dir / name).exists(), f"{name} missing"
+
+    assert read_wav_info(audio_dir / "combined.wav")["channels"] == 2
+    assert read_wav_info(audio_dir / "agent.wav")["framerate"] == 8000
+    assert read_wav_info(audio_dir / "agent.wav")["sampwidth"] == 2
+
+
+def test_metadata_points_at_the_files_that_exist(live_config, fake_openai):
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with TestClient(app).websocket_connect("/media-stream") as ws:
+        ws.send_text(twilio_start())
+        ws.send_text(twilio_media())
+        ws.send_text(twilio_stop())
+        result = wait_for_results(handler)
+
+    call_dir = live_config.calls_dir / result["call_id"]
+    metadata = json.loads((call_dir / "metadata.json").read_text(encoding="utf-8"))
+
+    assert metadata["recording_path"] == "audio/combined.wav"
+    assert metadata["agent_recording_path"] == "audio/agent.wav"
+    assert metadata["patient_recording_path"] == "audio/patient.wav"
+    for key in ("recording_path", "agent_recording_path", "patient_recording_path"):
+        assert (call_dir / metadata[key]).exists(), f"{key} points at a missing file"
+
+
+def test_recording_captures_both_directions_separately(live_config, fake_openai):
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with TestClient(app).websocket_connect("/media-stream") as ws:
+        ws.send_text(twilio_start())
+        for tick in range(5):
+            ws.send_text(twilio_media(20 * (tick + 1)))
+        fake_openai.peer.send_patient_turn("hello", audio_frames=4)
+        ws.send_text(twilio_media(200))
+        ws.send_text(twilio_stop())
+        result = wait_for_results(handler)
+
+    recording = result["recording"]
+    assert recording["written"] is True
+    assert recording["agent_ms"] > 0
+    assert recording["patient_ms"] > 0
+
+
+def test_a_call_with_no_audio_still_writes_the_other_artifacts(live_config, fake_openai):
+    """Zero-byte audio must not cost us the transcript or metadata."""
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with TestClient(app).websocket_connect("/media-stream") as ws:
+        ws.send_text(twilio_start())
+        ws.send_text(twilio_stop())
+        result = wait_for_results(handler)
+
+    call_dir = live_config.calls_dir / result["call_id"]
+    assert (call_dir / "metadata.json").exists()
+    assert (call_dir / "transcript.txt").exists()
+
+    metadata = json.loads((call_dir / "metadata.json").read_text(encoding="utf-8"))
+    assert metadata["recording_path"] is None
+    assert result["recording"]["written"] is False
+
+
+async def test_recordings_survive_an_openai_disconnect(live_config, fake_openai):
+    """Driven in-loop rather than through TestClient: closing the realtime
+    queue from another thread would not reliably wake the handler's loop, and
+    that is a harness artifact, not product behaviour."""
+    import asyncio
+
+    from src.live_call import LiveStreamHandler
+
+    handler = LiveStreamHandler(
+        live_config, SMOKE_TEST, open_channel=fake_openai.open_channel
+    )
+    frames = [twilio_start(), twilio_media(20), twilio_media(40)]
+
+    class ScriptedWebSocket:
+        def __init__(self):
+            self.closed = False
+            self._index = 0
+
+        async def receive_text(self):
+            if self._index < len(frames):
+                self._index += 1
+                return frames[self._index - 1]
+            await asyncio.sleep(3600)
+
+        async def send_text(self, text):
+            pass
+
+        async def close(self):
+            self.closed = True
+
+    task = asyncio.create_task(handler.handle_media_stream(ScriptedWebSocket()))
+    await asyncio.sleep(0.15)          # let the agent frames land
+    fake_openai.channel.disconnect()   # OpenAI goes away, same loop
+    await asyncio.wait_for(task, timeout=5)
+
+    result = handler.results[-1]
+    audio_dir = live_config.calls_dir / result["call_id"] / "audio"
+    assert (audio_dir / "combined.wav").exists()
+    assert result["termination_reason"] == "realtime-disconnected"
+    assert result["recording"]["agent_ms"] > 0
+
+
+async def test_recordings_survive_task_cancellation(live_config, fake_openai):
+    """Same invariant as the transcript: record before the cleanup awaits."""
+    import asyncio
+
+    from src import audio as audio_mod
+    from src.live_call import LiveStreamHandler
+
+    handler = LiveStreamHandler(
+        live_config, SMOKE_TEST, open_channel=fake_openai.open_channel
+    )
+
+    frames = [twilio_start(), twilio_media(20), twilio_media(40)]
+
+    class DrippingWebSocket:
+        def __init__(self):
+            self.closed = False
+            self._index = 0
+
+        async def receive_text(self):
+            if self._index < len(frames):
+                self._index += 1
+                return frames[self._index - 1]
+            await asyncio.sleep(3600)  # then hang until cancelled
+
+        async def send_text(self, text):
+            pass
+
+        async def close(self):
+            self.closed = True
+
+    task = asyncio.create_task(handler.handle_media_stream(DrippingWebSocket()))
+    await asyncio.sleep(0.15)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert handler.results, "cancellation lost the call record"
+    audio_dir = live_config.calls_dir / handler.results[-1]["call_id"] / "audio"
+    assert (audio_dir / "agent.wav").exists(), "cancellation lost the recording"
+    assert read_wav_info(audio_dir / "agent.wav")["frames"] > 0
+
+
+def test_no_audio_bytes_or_credentials_leak_into_logs(live_config, fake_openai, caplog):
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with caplog.at_level("DEBUG"):
+        with TestClient(app).websocket_connect("/media-stream") as ws:
+            ws.send_text(twilio_start())
+            fake_openai.peer.send_patient_turn("hello", audio_frames=2)
+            ws.send_text(twilio_media())
+            ws.send_text(twilio_stop())
+            wait_for_results(handler)
+
+    text = caplog.text
+    assert "sk-proj-keymaterial" not in text
+    assert "auth-token-material" not in text
+    assert audio.encode_payload(audio.silence()) not in text
+
+
+def test_observability_reports_recording_fields(live_config, fake_openai, caplog):
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+
+    with caplog.at_level("INFO"):
+        with TestClient(app).websocket_connect("/media-stream") as ws:
+            ws.send_text(twilio_start())
+            ws.send_text(twilio_media())
+            ws.send_text(twilio_stop())
+            wait_for_results(handler)
+
+    line = next(l for l in caplog.text.splitlines() if "OBSERVABILITY call_id=" in l)
+    for field in ("recording_written=", "agent_audio_ms=", "patient_audio_ms=", "combined_audio_ms="):
+        assert field in line, f"missing {field}"
+    assert "recording_written=true" in line
+
+
 # --- observability -----------------------------------------------------------
 
 def test_observability_line_reports_the_required_fields(live_config, fake_openai, caplog):

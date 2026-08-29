@@ -39,8 +39,12 @@ class MediaRelay:
         *,
         max_seconds: int = 180,
         idle_timeout: float = 30.0,
+        recorder: Any = None,
     ) -> None:
         self.twilio = twilio
+        # Observational only. Every recorder call is error-contained inside
+        # the recorder itself, so audio capture cannot disturb the call.
+        self.recorder = recorder
         self.realtime = realtime
         self.transcript = transcript
         self.max_seconds = max_seconds
@@ -140,6 +144,8 @@ class MediaRelay:
         elif event == tel.EVENT_MEDIA:
             raw = self.twilio.handle_media(message)
             self.frames_to_model += 1
+            if self.recorder is not None:
+                self.recorder.add_agent_frame(raw, self.twilio.latest_timestamp_ms)
             # Verbatim passthrough: re-encode the validated bytes, no conversion.
             await self.realtime.send_audio(audio.encode_payload(raw))
 
@@ -190,6 +196,12 @@ class MediaRelay:
 
             await self.twilio.send_audio(payload)
             self.frames_to_caller += 1
+            # Recorded after the send succeeds: audio the model produced but
+            # we never delivered must not appear as delivered.
+            if self.recorder is not None:
+                self.recorder.add_patient_frame(
+                    audio.decode_payload(payload), self._response_start_ms
+                )
             await self._send_mark()
 
         elif event_type == rt.SPEECH_STARTED:
@@ -241,6 +253,9 @@ class MediaRelay:
         await self.twilio.clear_playback()
         if self._active_item_id:
             await self.realtime.truncate(self._active_item_id, elapsed)
+        # Twilio discarded the buffered remainder, so it was never heard.
+        if self.recorder is not None:
+            self.recorder.truncate_patient(elapsed)
 
         self.transcript.flush_patient_text()
         self.transcript.record_event("relay", "barge_in", {"elapsed_ms": elapsed})

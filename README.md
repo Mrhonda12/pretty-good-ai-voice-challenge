@@ -181,6 +181,7 @@ src/
   asgi.py          production ASGI entrypoint (uvicorn src.asgi:app)
   call_ledger.py   persistent cross-process live-call ledger
   call_status.py   Twilio call-status polling
+  recording.py     mu-law decode, timeline placement, WAV output
   readiness.py     local health + ngrok agent + public loopback assessment
   live_call.py     the live path: dial, then run the relay on Twilio's callback
   preflight.py     pre-dial validation + free external checks
@@ -255,6 +256,52 @@ structured format object rather than the beta's flat codec string:
 
 The model is set by `OPENAI_REALTIME_MODEL`, defaulting to `gpt-realtime-2.1`,
 so a newer snapshot needs no code change.
+
+## Call recordings
+
+Every call writes three WAV files alongside its transcript:
+
+```
+calls/<call_id>/
+  transcript.txt
+  metadata.json
+  events.json
+  audio/
+    agent.wav       the target phone system's voice  (mono)
+    patient.wav     our synthetic caller's voice     (mono)
+    combined.wav    both, on one timeline            (stereo: agent L, patient R)
+```
+
+| | |
+|---|---|
+| Format | 16-bit linear PCM WAV, 8000 Hz |
+| Channels | mono for the per-speaker masters, 2 for `combined.wav` |
+| Source | the mu-law frames that actually crossed the relay |
+
+**Why 8 kHz.** That is what the call carried. Telephony is G.711 mu-law at
+8 kHz; upsampling would invent detail that was never on the line.
+
+**Why `combined.wav` is stereo.** Reviewers judge turn-taking and barge-in by
+ear, and a mono sum makes overlapping speech muddy and unattributable.
+Interleaving is lossless -- same rate, same bit depth, no gain change, no
+clipping risk from summing -- and the per-speaker mono masters remain available.
+
+**Timing is real.** Frames are placed on a shared millisecond timeline, not
+concatenated, so silences, gaps and simultaneous speech survive. A 60-second
+call produces 60 seconds of audio.
+
+**Barge-in is honest.** When the caller is interrupted, Twilio discards its
+buffered playback; the recorder drops that same undelivered tail, so
+`patient.wav` contains what was actually heard rather than what was generated.
+
+### Listening
+
+```bash
+python -c "import webbrowser;webbrowser.open('calls/CALL-ID/audio/combined.wav')"
+```
+
+Or open the file in any player. `calls/` is **local private test output and is
+gitignored** -- recordings of the assessment line never leave the machine.
 
 ## Reading artifacts on Windows
 

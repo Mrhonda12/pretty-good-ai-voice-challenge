@@ -132,7 +132,11 @@ class CallMetadata(BaseModel):
     turn_count: int = 0
     realtime_model: str = ""
     voice: str = ""
+    #: Relative path to the two-channel listenable master (agent L, patient R).
     recording_path: str | None = None
+    #: Per-speaker mono masters. Optional, for backward compatibility.
+    patient_recording_path: str | None = None
+    agent_recording_path: str | None = None
     transcript_path: str | None = None
     #: Set by the post-call analyser (Phase 5). ``None`` means "not yet
     #: evaluated", which is the expected value while no analyser exists.

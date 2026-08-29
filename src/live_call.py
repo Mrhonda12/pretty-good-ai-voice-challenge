@@ -177,6 +177,7 @@ class LiveStreamHandler:
                 result = self._collect(session, relay)
                 written = session.write_artifacts()
                 result["artifacts"] = {name: str(path) for name, path in written.items()}
+                result["recording"] = session.recording
                 self._log_observability(session, relay, result)
                 self.results.append(result)
                 self.finished.set()
@@ -226,10 +227,13 @@ class LiveStreamHandler:
         Deliberately no audio payloads and no credentials -- counts, ids, and
         the termination reason only.
         """
+        recording = session.recording or {}
         log.info(
             "OBSERVABILITY call_id=%s stream_started=%s realtime_configured=%s "
             "inbound_frames=%d outbound_frames=%d transcript_turns=%d "
-            "interruptions=%d termination=%s status=%s",
+            "interruptions=%d termination=%s status=%s "
+            "recording_written=%s agent_audio_ms=%s patient_audio_ms=%s "
+            "combined_audio_ms=%s barge_in_dropped_ms=%s",
             session.call_id,
             relay.twilio.stream_sid is not None if relay else False,
             getattr(relay.realtime, "session_ready", False) if relay else False,
@@ -239,6 +243,11 @@ class LiveStreamHandler:
             result.get("interruptions", 0),
             result.get("termination_reason", "unknown"),
             session.metadata.status,
+            str(bool(recording.get("written"))).lower(),
+            recording.get("agent_ms", 0),
+            recording.get("patient_ms", 0),
+            recording.get("combined_ms", 0),
+            recording.get("truncated_ms", 0),
         )
 
 

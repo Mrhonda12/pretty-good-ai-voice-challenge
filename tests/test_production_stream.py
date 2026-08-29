@@ -500,10 +500,22 @@ def test_metadata_points_at_the_files_that_exist(live_config, fake_openai):
     call_dir = live_config.calls_dir / result["call_id"]
     metadata = json.loads((call_dir / "metadata.json").read_text(encoding="utf-8"))
 
-    assert metadata["recording_path"] == "audio/combined.wav"
+    # recording_path is the challenge-facing artifact: the MP3 when the encoder
+    # is available, otherwise the WAV master. Either way it must exist.
+    from src.audio_export import available_backend
+
+    expected = "audio/combined.mp3" if available_backend() else "audio/combined.wav"
+    assert metadata["recording_path"] == expected
+
+    assert metadata["recording_master_path"] == "audio/combined.wav"
     assert metadata["agent_recording_path"] == "audio/agent.wav"
     assert metadata["patient_recording_path"] == "audio/patient.wav"
-    for key in ("recording_path", "agent_recording_path", "patient_recording_path"):
+    for key in (
+        "recording_path",
+        "recording_master_path",
+        "agent_recording_path",
+        "patient_recording_path",
+    ):
         assert (call_dir / metadata[key]).exists(), f"{key} points at a missing file"
 
 
@@ -662,6 +674,99 @@ def test_observability_reports_recording_fields(live_config, fake_openai, caplog
     for field in ("recording_written=", "agent_audio_ms=", "patient_audio_ms=", "combined_audio_ms="):
         assert field in line, f"missing {field}"
     assert "recording_written=true" in line
+
+
+# --- compressed export ---------------------------------------------------------
+
+def run_one_call(app, handler, fake_openai):
+    with TestClient(app).websocket_connect("/media-stream") as ws:
+        ws.send_text(twilio_start())
+        ws.send_text(twilio_media(20))
+        fake_openai.peer.send_patient_turn("hello", audio_frames=3)
+        ws.send_text(twilio_media(40))
+        ws.send_text(twilio_stop())
+        return wait_for_results(handler)
+
+
+@pytest.mark.skipif(
+    __import__("src.audio_export", fromlist=["x"]).available_backend() is None,
+    reason="no MP3 encoder installed",
+)
+def test_a_call_produces_the_compressed_deliverable(live_config, fake_openai):
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+    result = run_one_call(app, handler, fake_openai)
+
+    call_dir = live_config.calls_dir / result["call_id"]
+    mp3 = call_dir / "audio" / "combined.mp3"
+
+    assert mp3.exists() and mp3.stat().st_size > 0
+    metadata = json.loads((call_dir / "metadata.json").read_text(encoding="utf-8"))
+    assert metadata["recording_path"] == "audio/combined.mp3"
+    assert metadata["recording_format"] == "mp3"
+    assert metadata["recording_export_status"] == "completed"
+
+
+def test_the_wav_masters_survive_a_failed_export(live_config, fake_openai, monkeypatch):
+    """The whole point of deriving last: a broken encoder costs a convenience
+    file, never the call, the masters, or the transcript."""
+    from src import audio_export
+
+    monkeypatch.setattr(
+        audio_export, "_encode_lameenc",
+        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("simulated encoder failure")),
+    )
+    monkeypatch.setattr(audio_export, "ffmpeg_path", lambda: None)
+
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+    result = run_one_call(app, handler, fake_openai)
+
+    call_dir = live_config.calls_dir / result["call_id"]
+
+    assert result["status"] == "completed", "the call itself must still succeed"
+    for name in ("agent.wav", "patient.wav", "combined.wav"):
+        assert (call_dir / "audio" / name).exists(), f"{name} lost to an export failure"
+    assert (call_dir / "transcript.txt").exists()
+    assert (call_dir / "events.json").exists()
+    assert not (call_dir / "audio" / "combined.mp3").exists()
+    assert not (call_dir / "audio" / "combined.mp3.tmp").exists()
+
+
+def test_metadata_falls_back_to_the_wav_when_export_fails(live_config, fake_openai, monkeypatch):
+    from src import audio_export
+
+    monkeypatch.setattr(audio_export, "_lameenc_available", lambda: False)
+    monkeypatch.setattr(audio_export, "ffmpeg_path", lambda: None)
+
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+    result = run_one_call(app, handler, fake_openai)
+
+    call_dir = live_config.calls_dir / result["call_id"]
+    metadata = json.loads((call_dir / "metadata.json").read_text(encoding="utf-8"))
+
+    # recording_path always points at a file that exists.
+    assert metadata["recording_path"] == "audio/combined.wav"
+    assert metadata["recording_format"] == "wav"
+    assert metadata["recording_export_status"] == "skipped"
+    assert (call_dir / metadata["recording_path"]).exists()
+    assert any("compressed export skipped" in note for note in metadata["notes"])
+
+
+def test_no_credentials_appear_in_any_artifact(live_config, fake_openai):
+    app, handler = build_production_app(live_config, SMOKE_TEST)
+    handler._open_channel = fake_openai.open_channel
+    result = run_one_call(app, handler, fake_openai)
+
+    call_dir = live_config.calls_dir / result["call_id"]
+    for path in call_dir.rglob("*"):
+        if not path.is_file():
+            continue
+        blob = path.read_bytes()
+        assert b"sk-proj-keymaterial" not in blob, path
+        assert b"auth-token-material" not in blob, path
+        assert live_config.twilio_account_sid.encode() not in blob, path
 
 
 # --- observability -----------------------------------------------------------

@@ -11,6 +11,11 @@ dependencies = [
     "uvicorn>=0.29.0",
     "python-dotenv>=1.0.0",
     "pydantic>=2.6.0",
+    # In-process LAME binding for the compressed deliverable. Chosen over a
+    # bundled/system ffmpeg: it ships a cp314 wheel, needs no subprocess,
+    # and is ~300 KB rather than ~70 MB. ffmpeg remains an automatic
+    # fallback if it happens to be on PATH.
+    "lameenc>=1.7.0",
 ]
 
 [project.optional-dependencies]

@@ -74,7 +74,11 @@ class CallSession:
         for name, path in result.written.items():
             written[f"audio_{name}"] = path
         if "combined" in result.written:
+            # Points at the WAV for now. If compression succeeds below,
+            # recording_path is upgraded to the MP3 and metadata is rewritten.
             self.metadata.recording_path = "audio/combined.wav"
+            self.metadata.recording_master_path = "audio/combined.wav"
+            self.metadata.recording_format = "wav"
         if "patient" in result.written:
             self.metadata.patient_recording_path = "audio/patient.wav"
         if "agent" in result.written:
@@ -90,11 +94,48 @@ class CallSession:
 
         self.metadata.turn_count = self.transcript.turn_count
         metadata_path = self.artifact("metadata.json")
-        metadata_path.write_text(
-            self.metadata.model_dump_json(indent=2), encoding="utf-8"
-        )
+        self._write_metadata(metadata_path)
         written["metadata"] = metadata_path
+
+        # Compression happens LAST, after every other artifact is safely on
+        # disk. A failure here costs us a convenience file, never the call.
+        compressed = self._export_compressed(result)
+        if compressed is not None:
+            written["audio_compressed"] = compressed
+        self._write_metadata(metadata_path)  # re-write with the export outcome
+
         return written
+
+    def _write_metadata(self, path: Path) -> None:
+        path.write_text(self.metadata.model_dump_json(indent=2), encoding="utf-8")
+
+    def _export_compressed(self, recording_result) -> Path | None:
+        """Derive audio/combined.mp3 from the finished WAV master."""
+        from src import audio_export
+
+        if "combined" not in recording_result.written:
+            self.metadata.recording_export_status = audio_export.STATUS_SKIPPED
+            self.recording["compressed"] = False
+            return None
+
+        source = recording_result.written["combined"]
+        export = audio_export.export_mp3(source, source.with_suffix(".mp3"))
+
+        self.metadata.recording_export_status = export.status
+        self.recording["compressed"] = export.ok
+        self.recording["compressed_backend"] = export.backend
+        self.recording["compressed_bytes"] = export.size_bytes
+
+        if export.ok and export.path is not None:
+            self.metadata.recording_path = f"audio/{export.path.name}"
+            self.metadata.recording_format = "mp3"
+            return export.path
+
+        # Failed or skipped: recording_path keeps pointing at the WAV, which
+        # is a real, valid, listenable file.
+        if export.detail:
+            self.metadata.notes.append(f"compressed export {export.status}: {export.detail}")
+        return None
 
 
 class CallOrchestrator:

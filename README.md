@@ -182,6 +182,7 @@ src/
   call_ledger.py   persistent cross-process live-call ledger
   call_status.py   Twilio call-status polling
   recording.py     mu-law decode, timeline placement, WAV output
+  audio_export.py  derives combined.mp3 from the WAV master
   readiness.py     local health + ngrok agent + public loopback assessment
   live_call.py     the live path: dial, then run the relay on Twilio's callback
   preflight.py     pre-dial validation + free external checks
@@ -267,10 +268,17 @@ calls/<call_id>/
   metadata.json
   events.json
   audio/
-    agent.wav       the target phone system's voice  (mono)
-    patient.wav     our synthetic caller's voice     (mono)
-    combined.wav    both, on one timeline            (stereo: agent L, patient R)
+    agent.wav       the target phone system's voice  (mono, master)
+    patient.wav     our synthetic caller's voice     (mono, master)
+    combined.wav    both, on one timeline            (stereo, master)
+    combined.mp3    the challenge-facing deliverable (stereo, derived)
 ```
+
+The WAV files are **local lossless masters** for debugging and re-derivation.
+`combined.mp3` is the **challenge-facing artifact** -- the challenge asks for
+MP3 or OGG, and it is what a reviewer should listen to. Both carry the same
+two-sided conversation with the same channel layout: **left = agent, right =
+patient**.
 
 | | |
 |---|---|
@@ -293,6 +301,38 @@ call produces 60 seconds of audio.
 **Barge-in is honest.** When the caller is interrupted, Twilio discards its
 buffered playback; the recorder drops that same undelivered tail, so
 `patient.wav` contains what was actually heard rather than what was generated.
+
+### Compressed export
+
+`combined.mp3` is derived from `combined.wav` **after** every other artifact is
+on disk, so a broken encoder can never cost a call, a master, or a transcript.
+
+| | |
+|---|---|
+| Codec | MP3 (LAME), 32 kbps, 8000 Hz, stereo |
+| Size | roughly a sixth of the WAV |
+| Encoder | `lameenc`, installed by `pip install -e .` |
+| Fallback | system `ffmpeg`, used automatically if `lameenc` is missing |
+
+**No setup needed** -- `lameenc` is a normal dependency and binds LAME into the
+process, so there is no subprocess, no PATH lookup and nothing to install by
+hand. If neither encoder is available the export is *skipped*: the call still
+succeeds, the WAVs remain valid, `recording_path` falls back to
+`audio/combined.wav`, and `recording_export_status` records why.
+
+Metadata always points at files that exist:
+
+```json
+"recording_path": "audio/combined.mp3",
+"recording_master_path": "audio/combined.wav",
+"agent_recording_path": "audio/agent.wav",
+"patient_recording_path": "audio/patient.wav",
+"recording_format": "mp3",
+"recording_export_status": "completed"
+```
+
+`recording_path` is the best listenable artifact that actually exists, so a
+consumer can follow it blindly.
 
 ### Listening
 

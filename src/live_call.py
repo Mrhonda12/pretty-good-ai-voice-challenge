@@ -233,7 +233,8 @@ class LiveStreamHandler:
             "inbound_frames=%d outbound_frames=%d transcript_turns=%d "
             "interruptions=%d termination=%s status=%s "
             "recording_written=%s agent_audio_ms=%s patient_audio_ms=%s "
-            "combined_audio_ms=%s barge_in_dropped_ms=%s",
+            "combined_audio_ms=%s barge_in_dropped_ms=%s "
+            "compressed_recording_written=%s recording_format=%s",
             session.call_id,
             relay.twilio.stream_sid is not None if relay else False,
             getattr(relay.realtime, "session_ready", False) if relay else False,
@@ -248,6 +249,8 @@ class LiveStreamHandler:
             recording.get("patient_ms", 0),
             recording.get("combined_ms", 0),
             recording.get("truncated_ms", 0),
+            str(bool(recording.get("compressed"))).lower(),
+            session.metadata.recording_format or "none",
         )
 
 

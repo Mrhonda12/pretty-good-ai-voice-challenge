@@ -132,11 +132,19 @@ class CallMetadata(BaseModel):
     turn_count: int = 0
     realtime_model: str = ""
     voice: str = ""
-    #: Relative path to the two-channel listenable master (agent L, patient R).
+    #: The challenge-facing recording: the compressed file when export
+    #: succeeded, otherwise the WAV master. Always the best listenable artifact
+    #: that actually exists, so a consumer can follow it blindly.
     recording_path: str | None = None
+    #: The lossless two-channel master (agent L, patient R). Always WAV.
+    recording_master_path: str | None = None
     #: Per-speaker mono masters. Optional, for backward compatibility.
     patient_recording_path: str | None = None
     agent_recording_path: str | None = None
+    #: "mp3" or "wav" -- the format of recording_path.
+    recording_format: str | None = None
+    #: "completed" | "skipped" | "failed" -- why recording_path is what it is.
+    recording_export_status: str | None = None
     transcript_path: str | None = None
     #: Set by the post-call analyser (Phase 5). ``None`` means "not yet
     #: evaluated", which is the expected value while no analyser exists.

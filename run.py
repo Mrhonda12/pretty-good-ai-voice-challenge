@@ -386,7 +386,7 @@ def cmd_live_call(scenario_id: str, confirmed: bool) -> int:
     # for production BEFORE dialling -- this is precisely the check whose
     # absence sent two live calls into the diagnostic drain.
     print("\n--- Live-call readiness ---")
-    report = build_readiness_report(cfg)
+    report = build_readiness_report(cfg, scenario_id)
     print(report.render())
 
     if not report.ready:

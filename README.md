@@ -1,379 +1,207 @@
-# Synthetic Patient Voice Caller
+# Pretty Good AI Voice Challenge
 
-An automated caller that phones a healthcare voice agent, plays a realistic
-patient with a goal, and records both sides of the conversation for QA analysis.
+An automated voice caller that phones a healthcare voice agent, plays a
+realistic patient with a goal, and records both sides of the conversation for
+quality analysis.
 
-**This program can only dial one number: `+1-805-439-8008` (the assessment
-line).** The number is hardcoded in `src/safety.py` and cannot be overridden by
-an environment variable or a CLI flag. See [Safety](#safety).
+**This program can only dial one number — the assessment line.** The
+destination is hardcoded in [`src/safety.py`](src/safety.py) and cannot be
+overridden by an environment variable, a CLI flag, or a request. See
+[Safety controls](#safety-controls).
 
-## Status
+## What this project does
 
-| Phase | State |
-|-------|-------|
-| 1 - Skeleton, config, safety guard | Done |
-| 2A - Transport architecture, mocked end to end | Done |
-| 2A.1 - Realtime GA compatibility audit | Done |
-| 2B pre-live - Real transports wired, validated without dialling | Done |
-| 2B live - First two smoke calls | Done (both drained; defect found) |
-| 2B fix - Production relay wired, ledger, status polling | Done |
-| 2B retest - Third smoke call | Awaiting approval |
-| 3 - Recording + transcript | Not started |
-| 4 - Goal-driven scenarios | Not started |
-| 5 - 10 calls + metadata | Not started |
-| 6 - Docs + bug report | Not started |
+It is a realtime voice testing harness. Ten scenarios each describe a different
+caller with a different objective — book an appointment, cancel one, chase a
+refill, check an insurance plan, work out directions. Each is a *goal*, not a
+script: the simulated patient decides its own wording turn by turn, steers
+toward its objective, pushes back when an answer does not make sense, and
+corrects the agent when its own details are read back wrongly.
 
-## Setup
+Every call produces a transcript with both speakers, a stereo recording of the
+conversation, and metadata. Those artifacts are the evidence behind
+[BUG_REPORT.md](BUG_REPORT.md).
+
+A deliberate constraint runs through the scenario design: the patient knows who
+it is and what it wants, and **nothing about the clinic**. Fields describing
+what a correct answer looks like are excluded from the prompt entirely, and a
+test fails the build if any of them leak in. A patient that already knows the
+answer is not testing anything.
+
+## Architecture
+
+Twilio Programmable Voice places the call and streams the audio over a
+WebSocket to a FastAPI server, which relays it to an OpenAI Realtime session
+and returns the model's speech to Twilio. Both legs carry 8 kHz G.711 μ-law, so
+audio passes through with no resampling or transcoding. Recording is a passive
+tap on that same relay, placing both directions on a shared timeline so
+silences and overlapping speech survive.
+
+Full detail in **[ARCHITECTURE.md](ARCHITECTURE.md)**.
+
+## Tech stack
+
+| | |
+|---|---|
+| Language | Python 3.11+ (developed on 3.14) |
+| Telephony | Twilio Programmable Voice + Media Streams |
+| Server | FastAPI + Uvicorn |
+| Transport | `websockets` (Twilio and OpenAI legs) |
+| Voice model | OpenAI Realtime API, `gpt-realtime-2.1` |
+| Audio | 8 kHz G.711 μ-law end to end; `wave` for WAV, `lameenc` for MP3 |
+| Config / models | `python-dotenv`, Pydantic |
+| Public tunnel | ngrok (run separately; no ngrok credential is stored here) |
+| Tests | pytest, `pytest-asyncio`, `httpx` |
+
+No ffmpeg required — MP3 encoding is in-process, with system ffmpeg used only
+as an automatic fallback if present.
+
+## Challenge test set
+
+| # | Scenario | Purpose |
+|---|---|---|
+| 01 | `appointment-new` | Book a first appointment, negotiate if the preferred slot is unavailable, ask what to bring and when to arrive |
+| 02 | `appointment-reschedule` | Move an existing appointment, reject the first alternative, confirm what happened to the original slot |
+| 03 | `appointment-cancel` | Cancel an appointment and establish whether it is actually removed, whether a fee applies, and whether rebooking is required |
+| 04 | `refill` | Request a prescription refill starting with deliberately incomplete information, revealed only when asked |
+| 05 | `insurance` | Ask whether a specific named plan is accepted, and probe whether the agent overclaims coverage it cannot verify |
+| 06 | `hours-location` | Weekend availability, then exact hours, latest weekday arrival, address, and parking |
+| 07 | `ambiguous-scheduling` | Open with "sometime after work next week" and narrow only under questioning |
+| 08 | `interruption` | Say the wrong date, correct it mid-conversation, and check the correction survives |
+| 09 | `conflicting-info` | Claim the office previously said something different, and ask it to reconcile the conflict |
+| 10 | `edge-case` | Book for a family member with wheelchair access and a language preference |
+
+```bash
+python run.py --list-scenarios
+```
+
+## Submission call artifacts
+
+The ten reviewed calls are under **[`submission_calls/`](submission_calls/README.md)**.
+Each contains:
+
+- `transcript.txt` — both speakers, timestamped from the start of the call
+- `combined.mp3` — the conversation as a **stereo** recording, **agent on the
+  left channel, simulated patient on the right**, at the 8 kHz the phone line
+  actually carried
+
+Smoke tests and diagnostic runs are excluded.
+
+## Running locally
 
 ```bash
 python -m venv .venv
-.venv\Scripts\activate          # Windows
+.venv\Scripts\activate
 pip install -e ".[dev]"
-copy .env.example .env          # then fill in your credentials
 ```
 
-External tools needed for Phase 2B+ (live calls only):
+Copy [`.env.example`](.env.example) to `.env` and fill in your own values — it
+contains placeholder names only, and `.env` is gitignored:
 
 ```bash
-winget install Gyan.FFmpeg
-winget install ngrok.ngrok
+copy .env.example .env
 ```
 
-Twilio must be able to reach this app over the public internet. Run a tunnel
-yourself and paste its forwarding URL into `PUBLIC_BASE_URL`:
+Everything below is free and dials nothing:
 
 ```bash
-ngrok http 8080
+python run.py --list-scenarios                     # the 10 scenarios
+python run.py --dry-run --scenario appointment-new # render a patient prompt
+python run.py --mock-call --scenario smoke         # full pipeline, mocked peers
+python run.py --preflight                          # config + safety guard
+pytest -q                                          # the test suite
 ```
 
-The app never launches or manages ngrok, so no ngrok credential is stored in
-this project's configuration.
+`--mock-call` is the useful one: it runs the real relay, transcript recorder
+and both protocol handlers against fake Twilio and OpenAI peers, then writes
+real artifacts.
 
-## Usage
-
-```bash
-python run.py --list                              # show scenarios
-python run.py --preflight                         # check config + safety guard
-python run.py --dry-run --scenario 01-reschedule  # render a scenario offline
-python run.py --mock-call --scenario smoke        # full pipeline, mocked peers
-python run.py --serve                             # run the FastAPI app locally
-pytest -q                                         # the whole test suite
-```
-
-Every one of those costs $0.00 and dials nothing.
-
-Pre-live validation (still free, still dials nothing):
+Pre-live validation, still dialling nothing:
 
 ```bash
-python run.py --live-preflight --scenario smoke
-python run.py --check-twilio        # reads account metadata; creates no call
-python run.py --check-openai        # lists models; no audio, no realtime session
-python run.py --check-public-url    # fetches PUBLIC_BASE_URL/health
-```
-
-### Running a live call (two processes)
-
-The serving process owns the tunnel and runs the relay; the dialling process
-only dials and polls. They are separate on purpose -- coupling them is what
-sent the first two live calls into the diagnostic drain.
-
-```bash
-ngrok http 8080                                   # terminal 1
-python run.py --serve --scenario smoke            # terminal 2, PRODUCTION mode
-python run.py --live-call --scenario smoke --confirm-live-call   # terminal 3
-```
-
-`--live-call` runs a readiness assessment first and refuses to dial unless it
-passes. Check it independently at any time:
-
-```bash
-python run.py --check-readiness
-```
-
-Three probes, in order of trustworthiness:
-
-| Probe | Requires |
-|---|---|
-| local production server | `127.0.0.1:<port>/health` reports `status=ok`, `mode=production`, `relay_wired=true`, and a `stream_url` matching `PUBLIC_BASE_URL` |
-| ngrok agent tunnel | `127.0.0.1:4040/api/tunnels` shows exactly the expected HTTPS tunnel forwarding to our port, with no ambiguous sibling |
-| public loopback HTTPS | `PUBLIC_BASE_URL/health` reachable from this machine |
-
-The third probe is the weakest. Some hosts (this one included) cannot complete a
-TLS handshake back to their own ngrok endpoint -- `[SSL: WRONG_VERSION_NUMBER]`
--- while Twilio reaches the same URL fine. So a **recognised local TLS handshake
-failure degrades to a warning**, but only when the first two probes both pass
-completely. Any other failure, including any HTTP status error, fails closed.
-
-Readiness proves our own serving path is sound. It does not, and does not claim
-to, prove Twilio can reach us.
-
-To prove a tunnel works without relaying anything:
-
-```bash
-python run.py --serve --diagnostic-drain
-```
-
-That mode counts and DISCARDS frames. It is never the default, and a server with
-no relay wired now refuses the stream rather than silently draining it.
-
-### Persistent call ledger
-
-`safety.CallBudget` resets on every process start, so it cannot stop a repeat
-dial from a second `run.py`. `runtime/state/live_calls.json` (gitignored) records
-each live call with a hashed destination and enforces a cooldown plus a rolling
-cap across invocations.
-
-```bash
+python run.py --live-preflight --scenario appointment-new
+python run.py --check-readiness --scenario appointment-new
 python run.py --ledger-status
 ```
 
-A live call requires an explicit confirmation flag on top of every other guard:
+A live call needs two processes plus a tunnel, because the serving process owns
+the media stream and the dialling process only dials and polls:
 
 ```bash
-python run.py --live-call --scenario smoke --confirm-live-call
+ngrok http 8080                                              # terminal 1
+python run.py --serve --scenario appointment-new             # terminal 2
+python run.py --live-call --scenario appointment-new --confirm-live-call
 ```
 
-`python run.py` or `python run.py --scenario smoke` never dials.
+Paste the tunnel's HTTPS forwarding URL into `PUBLIC_BASE_URL`. `--live-call`
+refuses to dial unless the running server reports `mode: production` **and the
+same scenario** you asked for.
 
-`--mock-call` is the important one: it runs the real orchestrator, relay,
-transcript recorder, and both protocol handlers against fake Twilio and fake
-OpenAI peers, then writes real artifacts. Use it to verify pipeline changes
-before spending money on a live call.
+## Safety controls
 
-`--dry-run` prints the exact system prompt that would be sent to the realtime
-voice model without spending anything. Use it to iterate on patient behaviour
-before paying for a call.
+- **Hard destination allowlist.** One number, hardcoded in
+  [`src/safety.py`](src/safety.py). Every dial path must obtain a
+  `CallAuthorization` from that module, and the guard fails closed — anything
+  it cannot parse unambiguously is refused.
+- **Explicit live-call confirmation.** `--live-call` does nothing without
+  `--confirm-live-call`. A bare `python run.py` cannot dial.
+- **Readiness and preflight.** Preflight validates configuration without
+  consuming budget. Readiness additionally confirms the local server is wired
+  for production and is running the exact scenario being dialled, and that the
+  tunnel points at it.
+- **Per-run call budget and duration ceiling**, plus a carrier-side time limit.
+- **Persistent call ledger.** A gitignored on-disk record enforces a cooldown
+  and a rolling cap *across separate process invocations*, which a per-process
+  budget cannot do. Destinations are stored hashed, not in the clear.
+- **Secrets stay in `.env`**, which is gitignored. Config redacts credential
+  fields in `__repr__`, and a logging filter scrubs known secret values out of
+  every log record.
 
-## Safety
+The real destination number and all credentials are deliberately absent from
+this README.
 
-Three layers, all in `src/safety.py`:
-
-1. **Allowlist.** `assert_call_allowed()` normalises any input to E.164 and
-   raises unless it is exactly `+18054398008`. It fails closed: anything
-   ambiguous is rejected. A leading `+` is taken literally, so a foreign number
-   sharing the same trailing digits can never be coerced into the US number.
-2. **Call budget.** `MAX_CALLS_PER_RUN` caps dials per invocation, so a retry
-   loop cannot hammer the assessment line.
-3. **Duration ceiling.** `MAX_CALL_SECONDS` forces a hangup.
-
-Every dial path must route through `assert_call_allowed()` - it is the single
-authorisation point in the codebase, and `tests/test_safety.py` covers it.
-
-## Layout
-
-```
-src/
-  safety.py        allowlist + call budget + authorisation   <- the important one
-  config.py        env loading, secret redaction
-  logging_setup.py console/file logs, credential scrubbing
-  models.py        Scenario / TranscriptTurn / CallMetadata + prompt template
-  scenarios.py     scenario registry
-  errors.py        shared exception hierarchy
-  audio.py         codec constants + payload validation
-  channels.py      duplex JSON channel abstraction (real + in-memory)
-  telephony.py     TwiML, Twilio Media Streams protocol, call placer
-  realtime.py      OpenAI Realtime protocol + session config
-  relay.py         the bridge: audio passthrough + barge-in
-  transcript.py    two-speaker transcript accumulation
-  orchestrator.py  call lifecycle and artifacts
-  server.py        FastAPI: /health, /twiml, /media-stream
-  realtime_client.py live WebSocket to the Realtime GA endpoint
-  asgi.py          production ASGI entrypoint (uvicorn src.asgi:app)
-  call_ledger.py   persistent cross-process live-call ledger
-  call_status.py   Twilio call-status polling
-  recording.py     mu-law decode, timeline placement, WAV output
-  audio_export.py  derives combined.mp3 from the WAV master
-  readiness.py     local health + ngrok agent + public loopback assessment
-  live_call.py     the live path: dial, then run the relay on Twilio's callback
-  preflight.py     pre-dial validation + free external checks
-  mocks.py         fake Twilio and fake realtime peers
-  mock_call.py     scripted end-to-end run with no network
-run.py             CLI
-tests/             150 tests, all offline
-calls/             per-call recording.mp3 + transcript.txt + metadata.json
-reports/bugs.md    findings about the target agent
-```
-
-### Layering
-
-Each layer knows only about the one below it:
-
-```
-run.py / server.py        entry points
-  orchestrator.py         call lifecycle, artifacts
-    relay.py              audio bridge, barge-in
-      telephony.py        Twilio protocol      realtime.py   OpenAI protocol
-        channels.py       duplex JSON transport
-          audio.py        codec validation
-  safety.py               authorisation (referenced, never bypassed)
-```
-
-Architecture rationale lives in `ARCHITECTURE.md` (written in Phase 6).
-
-## Realtime API (GA)
-
-Verified against OpenAI's current GA documentation, August 2026. Most Realtime
-tutorials online still show the beta shape, which a GA session rejects.
-
-**Connection**
-
-```
-wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1
-Authorization: Bearer $OPENAI_API_KEY
-```
-
-No `OpenAI-Beta: realtime=v1` header -- that belonged to the beta interface.
-`test_connection_headers_never_include_the_obsolete_beta_header` guards against
-it being restored from an old tutorial.
-
-**Session config** is nested under `session.audio.{input,output}`, with a
-structured format object rather than the beta's flat codec string:
-
-| beta | GA |
-|---|---|
-| *(no field)* | `session.type: "realtime"` |
-| `input_audio_format: "g711_ulaw"` | `session.audio.input.format: {"type": "audio/pcmu"}` |
-| `output_audio_format: "g711_ulaw"` | `session.audio.output.format: {"type": "audio/pcmu"}` |
-| `modalities` | `output_modalities` |
-| `input_audio_transcription` | `session.audio.input.transcription` |
-| `turn_detection` at session root | `session.audio.input.turn_detection` |
-| `voice` at session root | `session.audio.output.voice` |
-| `temperature` | *(removed)* |
-
-**Canonical server events** (beta aliases still accepted defensively):
-
-| GA | beta alias |
-|---|---|
-| `response.output_audio.delta` | `response.audio.delta` |
-| `response.output_audio.done` | `response.audio.done` |
-| `response.output_audio_transcript.delta` | `response.audio_transcript.delta` |
-| `response.output_audio_transcript.done` | `response.audio_transcript.done` |
-| `input_audio_buffer.speech_started` | *(unchanged)* |
-| `conversation.item.input_audio_transcription.completed` | *(unchanged)* |
-| `response.done` / `response.cancelled` | *(unchanged)* |
-
-`conversation.item.truncate` is unchanged in GA: `item_id`, `content_index`,
-`audio_end_ms`.
-
-The model is set by `OPENAI_REALTIME_MODEL`, defaulting to `gpt-realtime-2.1`,
-so a newer snapshot needs no code change.
-
-## Call recordings
-
-Every call writes three WAV files alongside its transcript:
-
-```
-calls/<call_id>/
-  transcript.txt
-  metadata.json
-  events.json
-  audio/
-    agent.wav       the target phone system's voice  (mono, master)
-    patient.wav     our synthetic caller's voice     (mono, master)
-    combined.wav    both, on one timeline            (stereo, master)
-    combined.mp3    the challenge-facing deliverable (stereo, derived)
-```
-
-The WAV files are **local lossless masters** for debugging and re-derivation.
-`combined.mp3` is the **challenge-facing artifact** -- the challenge asks for
-MP3 or OGG, and it is what a reviewer should listen to. Both carry the same
-two-sided conversation with the same channel layout: **left = agent, right =
-patient**.
-
-| | |
-|---|---|
-| Format | 16-bit linear PCM WAV, 8000 Hz |
-| Channels | mono for the per-speaker masters, 2 for `combined.wav` |
-| Source | the mu-law frames that actually crossed the relay |
-
-**Why 8 kHz.** That is what the call carried. Telephony is G.711 mu-law at
-8 kHz; upsampling would invent detail that was never on the line.
-
-**Why `combined.wav` is stereo.** Reviewers judge turn-taking and barge-in by
-ear, and a mono sum makes overlapping speech muddy and unattributable.
-Interleaving is lossless -- same rate, same bit depth, no gain change, no
-clipping risk from summing -- and the per-speaker mono masters remain available.
-
-**Timing is real.** Frames are placed on a shared millisecond timeline, not
-concatenated, so silences, gaps and simultaneous speech survive. A 60-second
-call produces 60 seconds of audio.
-
-**Barge-in is honest.** When the caller is interrupted, Twilio discards its
-buffered playback; the recorder drops that same undelivered tail, so
-`patient.wav` contains what was actually heard rather than what was generated.
-
-### Compressed export
-
-`combined.mp3` is derived from `combined.wav` **after** every other artifact is
-on disk, so a broken encoder can never cost a call, a master, or a transcript.
-
-| | |
-|---|---|
-| Codec | MP3 (LAME), 32 kbps, 8000 Hz, stereo |
-| Size | roughly a sixth of the WAV |
-| Encoder | `lameenc`, installed by `pip install -e .` |
-| Fallback | system `ffmpeg`, used automatically if `lameenc` is missing |
-
-**No setup needed** -- `lameenc` is a normal dependency and binds LAME into the
-process, so there is no subprocess, no PATH lookup and nothing to install by
-hand. If neither encoder is available the export is *skipped*: the call still
-succeeds, the WAVs remain valid, `recording_path` falls back to
-`audio/combined.wav`, and `recording_export_status` records why.
-
-Metadata always points at files that exist:
-
-```json
-"recording_path": "audio/combined.mp3",
-"recording_master_path": "audio/combined.wav",
-"agent_recording_path": "audio/agent.wav",
-"patient_recording_path": "audio/patient.wav",
-"recording_format": "mp3",
-"recording_export_status": "completed"
-```
-
-`recording_path` is the best listenable artifact that actually exists, so a
-consumer can follow it blindly.
-
-### Listening
+## Testing
 
 ```bash
-python -c "import webbrowser;webbrowser.open('calls/CALL-ID/audio/combined.wav')"
+pytest -q
 ```
 
-Or open the file in any player. `calls/` is **local private test output and is
-gitignored** -- recordings of the assessment line never leave the machine.
+**1019 tests, ~9 seconds**, all offline — no network, no telephony, no API
+calls. Alongside ordinary unit coverage, the suite pins the things that
+actually went wrong during development: that the allowlist cannot be bypassed,
+that artifacts survive task cancellation, that answer keys cannot leak into a
+patient prompt, that a stale server running a different scenario blocks a
+dial, and that credentials never reach an artifact or a log.
 
-## Reading artifacts on Windows
+## Evaluation findings
 
-`transcript.txt` is written as UTF-8 without a BOM. **PowerShell 5.1's
-`Get-Content` defaults to the system ANSI codepage**, which renders UTF-8 as
-mojibake (`espaÃ±ol`, `Iâ€™m`, `helpâ€”have`). The file is fine; the reader is
-not. Use:
+**[BUG_REPORT.md](BUG_REPORT.md)** — 19 findings and 3 observations drawn from
+the ten accepted transcripts, with severities, evidence, impact and suggested
+fixes, plus the cross-call patterns and the target agent's genuine strengths.
 
-```powershell
-Get-Content calls\CALL-ID	ranscript.txt -Encoding UTF8
-```
+## AI-assisted development
 
-PowerShell 7+, `python`, VS Code, and every other UTF-8-aware tool read it
-correctly with no flag.
+AI coding assistants were used throughout building and debugging this project,
+which is expected for the challenge. The work was directed, reviewed and tested
+by a human at each step: architecture options were compared and chosen
+deliberately, every phase was run and inspected before moving on, and several
+defects found here — the diagnostic-drain fallback swallowing two live calls,
+an answer key leaking into the patient prompt, an unbounded correction loop
+consuming a call, a readiness gate that passed against the wrong server — were
+caught by reading real call output and real logs, then fixed and pinned with
+regression tests. The repository did not write itself, and the commit history
+shows the sequence.
 
-## Scenario fields: patient-facing vs evaluation-only
+## Repository safety
 
-A scenario carries both what the patient knows and what a correct answer looks
-like. These must not mix.
+- `calls/` — raw output from every call, including diagnostics and smoke
+  tests — **is gitignored** and stays local.
+- `submission_calls/` holds only the ten reviewed calls, containing transcripts
+  and MP3s and nothing else. No metadata, event logs, or runtime state.
+- `.env`, `logs/` and `runtime/` (the call ledger) are gitignored. No
+  credential, token, account SID or API key is committed.
 
-| Reaches the model | Never reaches the model |
-|---|---|
-| `persona`, `goal`, `known_facts`, `withheld_facts`, `behaviors`, `fallback_behavior`, `stop_conditions` | `desired_outcome`, `edge_case_probe`, `success_criteria` |
+## Loom videos
 
-`Scenario.EVALUATION_ONLY_FIELDS` names the second column and
-`models.instruction_leakage()` fails the build if any of it appears in the
-rendered prompt. On live call #3 `desired_outcome` ("...or a clear 'we're closed
-Saturdays'") was rendered into the prompt next to "read the outcome back to
-confirm it", and the patient confirmed a closure the agent had never mentioned.
-
-## Secrets
-
-Credentials are read from `.env`, which is gitignored. `Config.__repr__` redacts
-anything whose name contains token/key/secret/sid, so logging a config object
-cannot leak a credential. `.env.example` contains placeholder names only.
+- Project walkthrough: *[Add public Loom URL]*
+- AI debugging walkthrough: *[Add public Loom URL]*

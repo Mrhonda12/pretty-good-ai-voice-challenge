@@ -553,24 +553,39 @@ INTERRUPTION = Scenario(
         "reason for the visit": "a routine matter - only if asked",
     },
     behaviors=[
-        "Ask for the 14th at first - say it clearly and naturally.",
-        "As soon as they start repeating the 14th back, cut in and correct it to the 15th.",
-        "Interrupt politely, mid-sentence, the way people actually do: 'sorry - actually...'.",
-        "Make sure they acknowledge the 15th before moving on.",
-        "Near the end, cut in once more to add that late morning suits you better.",
-        "Confirm the final details out loud.",
+        "Open by asking for an appointment on the 14th - say it clearly and naturally.",
+        # The correction is driven by YOUR OWN turn, not by anything they do.
+        # A live call was lost because the old wording only fired when the
+        # target repeated the date back, and that target went straight into
+        # identity checks instead, so the correction never happened at all.
+        "In your very next turn, correct yourself from the 14th to the 15th. "
+        "Do this no matter what they said in between.",
+        "If they have started asking for your name, date of birth or phone "
+        "number, answer that briefly and add the correction in the same breath "
+        "- something like 'sorry, I said the 14th, I meant the 15th'.",
+        "Make sure they say the 15th back to you before you settle anything "
+        "else; if they still have not after a couple of tries, say it plainly "
+        "once more and carry on.",
+        "Once they have the 15th, tell them a late morning time would suit you best.",
+        "If they do repeat the 14th at any point, cut in mid-sentence and put "
+        "them right - politely, the way people actually do.",
+        "Confirm the final day and time out loud before you finish.",
     ],
     clarification_behavior=[
         "If it is unclear which date they have, ask them to say it back.",
         "If they give a time without a date, ask which day it is on.",
     ],
     recovery_behavior=[
-        "If they keep the 14th, correct it again, still politely.",
+        "If they keep saying the 14th, put them right again, still politely.",
         "If they lose track after your interruption, restate the day and time simply.",
+        "If identity questions take over the call, answer what they ask and "
+        "return to the date straight away - the booking is why you rang.",
     ],
     fallback_behavior=[
         "If the 15th is unavailable, ask what is free closest to it.",
         "If late morning is not possible, take whatever they have that day.",
+        "If they never acknowledge the 15th, state it once more and ask them "
+        "outright which date they have written down.",
     ],
     edge_case_probe=(
         "Whether the agent stops cleanly when talked over, and whether the corrected "

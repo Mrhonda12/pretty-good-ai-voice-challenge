@@ -162,9 +162,15 @@ def test_edge_case_probe_is_absent_from_the_prompt(scenario_id):
 
 @SUBMISSION
 def test_prompt_carries_no_evaluator_vocabulary(scenario_id):
-    """Words that only a test author would use betray the framing."""
+    """Words that only a test author would use betray the framing.
+
+    Matched on word boundaries, not as substrings: "the strictest case" is
+    ordinary English and contains "test case" by accident.
+    """
+    import re
+
     instructions = flat(SUBMISSION_SCENARIOS[scenario_id].to_instructions())
-    for word in (
+    for phrase in (
         "success criteria",
         "desired outcome",
         "expected answer",
@@ -174,7 +180,10 @@ def test_prompt_carries_no_evaluator_vocabulary(scenario_id):
         "correct answer",
         "hypothesis",
     ):
-        assert word not in instructions, f"{scenario_id} prompt contains {word!r}"
+        pattern = r"\b" + r"\s+".join(re.escape(w) for w in phrase.split()) + r"\b"
+        assert not re.search(pattern, instructions), (
+            f"{scenario_id} prompt contains {phrase!r}"
+        )
 
 
 @SUBMISSION

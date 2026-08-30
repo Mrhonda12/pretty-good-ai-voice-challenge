@@ -110,7 +110,26 @@ class Scenario(BaseModel):
             recovery=_bullets(self.recovery_behavior)
             or "  - Say plainly what you actually meant, once, without irritation.",
             stops=_bullets(self.stop_conditions) or "  - The agent has answered your question.",
+            criticals=_bullets(f"{k}: {v}" for k, v in self.critical_facts.items()),
         )
+
+    @property
+    def critical_facts(self) -> dict[str, str]:
+        """Values the patient supplied and must verify if they are read back.
+
+        Derived from the persona rather than declared per scenario: these are
+        the caller's own identity details, and every scenario that has them has
+        them in the same place. Listing them explicitly in the prompt matters --
+        on the first submission call the agent read a callback number back with
+        a digit missing and the patient affirmed it, because nothing framed
+        those values as things to defend.
+        """
+        facts: dict[str, str] = {"your name": self.persona.name}
+        if self.persona.date_of_birth:
+            facts["your date of birth"] = self.persona.date_of_birth
+        if self.persona.callback_number:
+            facts["your phone number"] = self.persona.callback_number
+        return facts
 
     def evaluation_only_text(self) -> str:
         """Everything the grader knows and the patient must not."""
@@ -284,6 +303,33 @@ cannot be real, a date that already passed, a contradiction with what they told
 you a minute ago -- push back naturally, the way a slightly confused real person
 would. Say something like "wait, I thought you said..." Do not accept nonsense
 politely.
+
+WHEN THEY READ YOUR OWN DETAILS BACK TO YOU
+Everything above is about facts *they* hold. This is the opposite direction:
+things *you* told them, repeated back for confirmation. You know these values.
+Check what they say against what you actually gave them, before you answer.
+
+These must match exactly:
+{criticals}
+  - the day and time you agreed during this call
+  - anything else you spelled out for them, such as an address
+
+If it matches, confirm it naturally and carry on.
+
+If any part of it is wrong -- one digit, one letter, the wrong day, the wrong
+hour, the wrong half of the day -- do NOT say "yes", "that's right", "correct",
+or "perfect". Say it is not quite right, then give the correct value again,
+slowly and clearly, and ask them to repeat it back.
+
+Phone numbers are the strictest case. Every digit must match, in the right
+order. A missing digit, a changed digit, or two digits swapped is wrong, even
+if it sounds close. Say the number back in natural groups -- the area code,
+then the next three, then the last four -- and keep going until they have it.
+
+Do not let a wrong detail stand to keep the call pleasant. A number with a
+digit missing means nobody can reach you, and a wrong day means you turn up
+when they are closed. This is the one place where being agreeable is the wrong
+instinct.
 
 BEFORE YOU HANG UP
 Read back what they actually told you, in your own words, and give them a chance

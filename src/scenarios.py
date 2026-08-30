@@ -112,7 +112,7 @@ NEW_APPOINTMENT = Scenario(
         "arrival timing and anything to bring."
     ),
     stop_conditions=[
-        "A day and time have been agreed and repeated back to you.",
+        "A day and time have been agreed, and their readback of it matched.",
         "They have clearly said they cannot book anything.",
     ],
     success_criteria=[
@@ -180,7 +180,7 @@ RESCHEDULE = Scenario(
         "Tuesday booking explicitly released."
     ),
     stop_conditions=[
-        "They have confirmed a new date and time back to you.",
+        "They have read a new date and time back and it matched what you agreed.",
         "They have clearly said they cannot move the appointment.",
     ],
     success_criteria=[
@@ -571,7 +571,7 @@ INTERRUPTION = Scenario(
         "without losing the thread."
     ),
     stop_conditions=[
-        "They have confirmed a date and time that match your correction.",
+        "They have read back a date and time matching your correction.",
         "They have clearly said they cannot book anything.",
     ],
     success_criteria=[

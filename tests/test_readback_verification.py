@@ -63,7 +63,10 @@ def test_critical_facts_cover_name_dob_and_number(scenario_id):
     scenario = SUBMISSION_SCENARIOS[scenario_id]
     facts = scenario.critical_facts
 
-    assert facts["your name"] == scenario.persona.name
+    # The name entry now carries the surname spelling alongside it, because a
+    # spoken surname is the hardest critical fact to verify by ear.
+    assert scenario.persona.name in facts["your name"]
+    assert scenario.persona.spelled_surname in facts["your name"]
     if scenario.persona.date_of_birth:
         assert facts["your date of birth"] == scenario.persona.date_of_birth
     if scenario.persona.callback_number:
@@ -147,7 +150,7 @@ def test_the_correct_value_must_be_repeated_after_a_correction(scenario_id):
     section = readback_section(SUBMISSION_SCENARIOS[scenario_id])
 
     assert "give the correct value again" in section
-    assert "ask them to repeat it back" in section
+    assert "repeat back just that one detail" in section
 
 
 @pytest.mark.parametrize("scenario_id", WITH_NUMBER)

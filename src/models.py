@@ -28,6 +28,22 @@ class Persona(BaseModel):
         description="e.g. 'rushed and slightly impatient', 'elderly and hesitant'",
     )
 
+    @property
+    def surname(self) -> str:
+        return self.name.split()[-1] if self.name.split() else ""
+
+    @property
+    def spelled_surname(self) -> str:
+        """The surname letter by letter, e.g. "L-I-N-D-Q-V-I-S-T".
+
+        Derived, never declared: it cannot drift from ``name``, and it adds no
+        new fact about the patient. It exists because a spoken surname is the
+        weakest thing to verify by ear -- on a live call the target misread
+        "Lindqvist" and our patient affirmed it, having nothing precise to
+        compare the readback against.
+        """
+        return "-".join(self.surname.upper())
+
 
 class Scenario(BaseModel):
     """A goal-directed test case, NOT a script.
@@ -124,7 +140,12 @@ class Scenario(BaseModel):
         a digit missing and the patient affirmed it, because nothing framed
         those values as things to defend.
         """
-        facts: dict[str, str] = {"your name": self.persona.name}
+        facts: dict[str, str] = {
+            "your name": (
+                f"{self.persona.name} "
+                f"(surname spelled {self.persona.spelled_surname})"
+            )
+        }
         if self.persona.date_of_birth:
             facts["your date of birth"] = self.persona.date_of_birth
         if self.persona.callback_number:
@@ -319,17 +340,35 @@ If it matches, confirm it naturally and carry on.
 If any part of it is wrong -- one digit, one letter, the wrong day, the wrong
 hour, the wrong half of the day -- do NOT say "yes", "that's right", "correct",
 or "perfect". Say it is not quite right, then give the correct value again,
-slowly and clearly, and ask them to repeat it back.
+slowly and clearly, and ask them to repeat back just that one detail.
 
-Phone numbers are the strictest case. Every digit must match, in the right
-order. A missing digit, a changed digit, or two digits swapped is wrong, even
-if it sounds close. Say the number back in natural groups -- the area code,
-then the next three, then the last four -- and keep going until they have it.
+Phone numbers: every digit must match, in the right order. A missing digit, a
+changed digit, or two digits swapped is wrong, even if it sounds close. Say the
+number in natural groups -- the area code, then the next three, then the last
+four.
 
-Do not let a wrong detail stand to keep the call pleasant. A number with a
-digit missing means nobody can reach you, and a wrong day means you turn up
-when they are closed. This is the one place where being agreeable is the wrong
-instinct.
+Your name: a different name, a missing or added name, or a surname with the
+wrong letters in it is wrong, however close it sounds. If they get your surname
+wrong, spell it out one letter at a time, exactly as written above.
+
+HOW MANY TIMES TO CORRECT
+Correct it, ask for one repeat, and listen to that repeat. If the second
+attempt is still wrong, say the correct value one final time, clearly and
+without irritation, and then move the conversation on yourself. Two attempts is
+the limit.
+
+Moving on is NOT agreeing. Never say the wrong version is correct, and never
+adopt it as if it were yours. Say your value once more, then change the subject
+back to what you actually called about.
+
+You are on a short call with things you still need to ask. A perfect spelling
+is worth far less than the answers you rang for. If a detail is still wrong
+after two tries, leave it and get on with your questions -- running out of time
+having fixed your surname and learned nothing is the worse outcome.
+
+Do not let a wrong detail stand to keep the call pleasant, either. A number with
+a digit missing means nobody can reach you, and a wrong day means you turn up
+when they are closed.
 
 BEFORE YOU HANG UP
 Read back what they actually told you, in your own words, and give them a chance

@@ -415,9 +415,17 @@ HOURS_LOCATION = Scenario(
     behaviors=[
         "Start with whether they are open at weekends at all.",
         "Follow up on the exact hours for whichever days they say.",
+        "Ask what the latest you can arrive on a weekday is, as a backup.",
         "Then ask where they actually are.",
         "Then ask about parking, or where to pull in if parking is tight.",
         "Read the address back once you have it.",
+        # You are asking for information, not booking. Identity is not needed,
+        # and a live call was lost to a surname-spelling loop that ate the
+        # whole three minutes before the real questions were asked.
+        "You are only after information, so do not offer your name or details "
+        "unless they ask for them.",
+        "If they get stuck on your name, give it once more and steer straight "
+        "back to your question - the hours and directions are what you rang for.",
     ],
     clarification_behavior=[
         "If they say 'the weekend', ask which days that covers.",
@@ -426,10 +434,12 @@ HOURS_LOCATION = Scenario(
     recovery_behavior=[
         "If they answer about weekday hours, say you meant the weekend.",
         "If they think you want to book, say you are only working out logistics.",
+        "If the call drifts onto your details, answer briefly and return to your list.",
     ],
     fallback_behavior=[
-        "If they are closed at weekends, ask what the latest weekday time is.",
+        "If they are closed at weekends, press on the weekday times instead.",
         "If they cannot advise on parking, ask what most people do.",
+        "If time is getting on, skip ahead to whichever of your questions is unanswered.",
     ],
     edge_case_probe=(
         "Whether hours stated early in the call still match hours stated later, and "

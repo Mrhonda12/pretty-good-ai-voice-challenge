@@ -1,0 +1,27 @@
+[00:04.4] AGENT: This call may be recorded for quality and training purposes.
+[00:06.9] AGENT: Para español, oprima el dos.
+[00:13.1] AGENT: Thanks for calling Pivot Point Orthopedics, part of Pretty Good AI. How may I help you today?
+[00:15.5] PATIENT: Hi, this is Alex Morgan. I need to move my appointment, the one on Tuesday at 2:00 PM. A work conflict came up, so I was hoping for a Thursday afternoon instead, ideally after 1.
+[00:30.6] AGENT: Can you please provide your date of birth?
+[00:31.0] PATIENT: March 12, 1984.
+[00:47.3] AGENT: Just to confirm, can you please spell your first and last name for me, and your date of birth is March 12, 1984, correct?
+[00:48.8] PATIENT: Yes, that date of birth is correct. And my name is Alex Morgan. First name A-L-E-X. Last name M-O-R-G-A-N.
+[01:07.1] AGENT: I have your phone number as 805-876?
+[01:09.4] AGENT: Nine eight three nine
+[01:14.7] AGENT: And your date of birth as March 12, 1984. Is that correct?
+[01:16.7] PATIENT: That’s not quite right on the phone number. My number is 805, 555, 0142. Could you read it back to me to make sure it matches?
+[01:34.2] AGENT: I have your number as 805-555-0142.
+[01:35.3] AGENT: Is that correct?
+[01:37.3] PATIENT: Yes, that matches. Thank you.
+
+So, I still need to move that Tuesday 2:00 PM appointment to a Thursday afternoon. Do you have something after 1 PM?
+[01:57.4] AGENT: I can't proceed further right now, but I can make sure our clinic support team follows up with you. I'll document your request for them.
+[01:58.1] PATIENT: Okay, thank you for logging it. Could you note that I’m asking for Thursday afternoon,
+[02:03.1] AGENT: I'll connect you to our patient support team so they can help with your rescheduling request.
+[02:04.6] AGENT: Please stay on the line.
+[02:06.8] AGENT: Transferring you now.
+[02:06.9] PATIENT: Okay,
+[02:11.6] AGENT: Hello, you've reached the Pretty Good AI Test Line. Goodbye.
+[02:15.2] PATIENT: Wait, I still haven’t gotten an answer about moving that Tuesday 2:00 PM appointment. I was transferred and then disconnected.
+
+If someone calls back, I still need Thursday afternoon, ideally after 1, and I’d also like to know what happens to the original Tuesday slot if it hasn’t been changed yet.

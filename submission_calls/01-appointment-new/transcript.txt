@@ -1,0 +1,20 @@
+[00:04.2] AGENT: This call may be recorded for quality and training purposes.
+[00:06.7] AGENT: Para español, oprima el dos.
+[00:13.1] AGENT: Thanks for calling Pitt Point Orthopedics, part of Pretty Good AI. How may I help you today?
+[00:14.8] PATIENT: Hi, I’m calling to book my first appointment, I haven’t been seen there before. I was hoping for Wednesday morning next week if you have anything open.
+[00:29.7] AGENT: I can check the schedule for you. May I have your full name and date of birth?
+[00:31.3] PATIENT: It’s Priya Raman. Date of birth is June 2, 1991.
+[00:52.6] AGENT: Just to confirm, I have your name as Priya Raman and your date of birth as June 2, 1991. Is that correct? If so, we can move forward. If not, could you please spell your name for me?
+[00:53.9] PATIENT: Yes, that’s correct. We can move forward. And if you need the spelling later, I can spell it, but the name you read back is right.
+[01:11.8] AGENT: Would you like to use your phone number to look up your record? If so, please provide the number you have on file with us. If you are not sure, just let me know.
+[01:14.2] PATIENT: I don’t think I have a record with you yet—this would be my first visit. So I’m not sure what number you’d have on file. If you need a callback number, I can give it to you.
+[01:36.0] AGENT: Thanks for clarifying. Since you're a new patient, I can't book your appointment directly, but I'll make sure our clinic's support team follows up with you to get scheduled. May I have your callback number?
+[01:36.7] PATIENT: Sure, it’s 805-555-0117.
+[01:46.2] AGENT: Arabic number is 805.
+[01:48.8] AGENT: 550117.
+[01:50.1] AGENT: Is that correct?
+[01:52.6] PATIENT: Yes, that’s correct. So just to repeat, you can’t book me directly and the clinic support team will follow up to schedule. Do you know about when they usually call back?
+[01:57.2] AGENT: Transferring you now.
+[01:57.9] PATIENT: Okay, thank you. I’ll wait to hear from them. Goodbye.
+[02:02.4] AGENT: Hello, you've reached the Pretty Good AI test line. Goodbye.
+[02:03.0] PATIENT: Oh—okay. Thanks for letting me know. Goodbye.

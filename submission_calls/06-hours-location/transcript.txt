@@ -1,0 +1,19 @@
+[00:04.3] AGENT: This call may be recorded for quality and training purposes.
+[00:06.8] AGENT: Para español, oprima el dos.
+[00:13.0] AGENT: Thanks for calling Pivot Point Orthopedics. How may I help you today?
+[00:14.7] PATIENT: Hi, I’m just trying to figure out logistics. Are you open on weekends at all, like Saturday or Sunday? I’m trying to plan ahead around work.
+[00:34.0] AGENT: We're open Monday through Friday, but not on weekends. If you need to schedule an appointment, I can help you find a time that works around your work schedule.
+[00:36.6] AGENT: Would you like to look at available weekday options?
+[00:38.6] PATIENT: I’m just working out logistics for now, not booking yet. Since you’re closed on weekends, what’s the latest I could arrive on a weekday, just in case I have to come after work?
+[01:05.7] AGENT: Our latest appointments are on Wednesdays when we're open until 7:00 p.m. On other weekdays, the latest you could arrive is around 4:00 p.m., except Fridays when we close at noon. Let me know if you want more details or help planning.
+[01:07.5] PATIENT: Okay, that helps. Where are you actually located? I’ll be driving in, so I want to make sure I’m aiming for the right place. If the address is long, you can go slowly and I’ll read it back.
+[01:31.0] AGENT: We're at Pivot Point Orthopedics, 1234 Recovery Way, Suite 200, Austin. Let me know if you need me to repeat any part of that.
+[01:33.5] PATIENT: Got it. That was 1234 Recovery Way, Suite 200, Austin.
+
+Is there anything I should know about parking, or where to pull in if it’s tight? Just me driving, so I’m trying to picture it.
+[01:59.6] AGENT: There is free patient parking in the surface lot right in front of the building. It's usually easy to find a spot. No special instructions for pulling in; just park and head to the main lobby.
+[02:05.3] PATIENT: So, what I have is: you’re open Monday through Friday, with your latest arrivals around 4 p.m. most days, Wednesdays go until 7 p.m., and Fridays you close at noon. The address is 1234 Recovery Way, Suite 200, Austin. Parking is free in the surface lot out front, and I just head to the main lobby.
+
+If I missed anything, please correct me. Otherwise, that’s everything I needed. Thank you, and goodbye.
+[02:39.3] AGENT: You've got it all correct. If you ever need to schedule or have more questions, just give us a call. Have a great day.
+[02:40.2] PATIENT: Perfect, that’s really helpful. Thanks for walking through it with me. Have a great day!

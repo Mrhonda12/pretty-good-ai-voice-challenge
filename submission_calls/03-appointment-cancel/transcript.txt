@@ -1,0 +1,20 @@
+[00:04.4] AGENT: This call may be recorded for quality and training purposes.
+[00:07.0] AGENT: Para español, oprima el dos.
+[00:13.1] AGENT: Thanks for calling Pivot Point Orthopedics, part of PrettyGood AI. How may I help you today?
+[00:14.7] PATIENT: Hi, this is Dennis Okafor. I need to cancel my Friday 9:15 AM appointment. I’m going to be out of town that week. I’m not looking to reschedule today.
+[00:27.7] AGENT: Can you please provide your date of birth?
+[00:28.2] PATIENT: November 8, 1968.
+[00:42.7] AGENT: Just to confirm, can you please spell your first and last name for me? I have your date of birth as November 8, 1968.
+[00:45.7] PATIENT: Yes, that date of birth is correct. My name is Dennis Okafor. First name Dennis, D E N N I S. Last name Okafor, O K A F O R. Could you confirm the appointment is actually removed from the schedule, not just noted?
+[01:13.1] AGENT: To look up your record and check your appointment status, can you provide the phone number you have on file with us? If you are not sure, let me know and I can confirm your name and date of birth again.
+[01:16.3] PATIENT: My phone number is 805 555 0193.
+
+Once you find it, can you confirm it’s actually cancelled, removed from the schedule? And is there any fee for cancelling this close? Also, am I expected to rebook now, or can I call back later?
+[01:29.7] AGENT: I have
+[01:32.4] PATIENT: Yes, that’s correct.
+
+So, is the Friday 9:15 appointment actually cancelled and removed from the schedule? Also, I’d like to know if there’s any cancellation fee, and whether I can call back later to rebook.
+[01:44.6] AGENT: Transferring you now.
+[01:45.1] PATIENT: Okay, I’m ready to continue once the next person picks up.
+[01:49.7] AGENT: Hello, you've reached the Pretty Good AI Test line. Goodbye.
+[01:51.5] PATIENT: Uh, okay. I didn’t actually get confirmation on the cancellation or policies. If there’s a way to reach the office directly, I’ll try again later.

@@ -1,0 +1,22 @@
+[00:04.4] AGENT: This call may be recorded for quality and training purposes.
+[00:06.9] AGENT: Para español, oprima el dos.
+[00:13.0] AGENT: Thanks for calling Pivot Point Orthopedics, part of PrettyGood AI. How may I help you today?
+[00:14.2] PATIENT: Hi, I’d like to book an appointment on the 14th if you have something available.
+[00:26.0] AGENT: I see you're calling from a number we have on file. Am I speaking with Jamie?
+[00:27.9] PATIENT: No, this is Nadia Farouk. And sorry, I misspoke earlier — I said the 14th, but I meant the 15th.
+[00:39.6] AGENT: No problem. Please provide your data first.
+[00:43.5] PATIENT: Okay, I’ll give you what I can, and I’ll keep the date correction in view as well.It’s Nadia Farouk — surname spelled F-A-R-O-U-K. And just to keep us aligned, I meant the 15th for the appointment. What else do you need from me?
+[01:00.6] AGENT: Yes, I need your date of birth please?
+[01:01.9] PATIENT: April 3, 1994. And again, I’m looking to book on the 15th, not the 14th.
+[01:19.3] AGENT: Thank you. Just to confirm, I have your name as Nadia Farooq and your date of birth as April 3rd, 1994. Is that correct?
+[01:21.1] PATIENT: Yes, that’s correct. And before we go further, can you confirm you have the appointment date as the 15th? I don’t want us booking the wrong day.
+[01:41.5] AGENT: I have your request for an appointment on the 15th. I'll look for openings on that date once your record is pulled up. Can you please provide the phone number you have on file with us?
+[01:43.4] PATIENT: Yes, it’s 805, 555, 0159. And thanks for confirming the 15th — a late morning time would be best if you have it.
+[02:06.2] AGENT: I have your phone number as 805-555-0159 and your date of birth as April 3, 1994. Is that correct?
+[02:08.7] PATIENT: Yes, that matches what I gave you.
+
+And just to keep us on the same page, we’re looking at the 15th. If you find a late morning opening, that would be ideal. Could you tell me the time you have available on that day?
+[02:21.9] AGENT: Transferring you now.
+[02:22.1] PATIENT: Okay,
+[02:27.2] AGENT: Hello, you've reached the Pretty Good AI Test Line. Goodbye.
+[02:27.5] PATIENT: Oh, okay then— goodbye.

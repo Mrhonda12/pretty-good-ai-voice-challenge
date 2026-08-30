@@ -1,0 +1,21 @@
+[00:07.1] AGENT: This call may be recorded for quality and training purposes. Para español, oprima el dos.
+[00:13.1] AGENT: Thanks for calling Pivot Point Orthopedics, part of Pretty Good AI. How may I help you today?
+[00:14.2] PATIENT: Hi, I need a refill for my blood pressure prescription. I take it every morning.
+[00:25.2] AGENT: Good morning. May I have your full name and date of birth?
+[00:26.2] PATIENT: Marta Silva. My date of birth is February 19, 1957.
+[00:34.2] AGENT: Thank you.
+[00:36.7] AGENT: Can you please provide your last name as well?
+[00:37.2] PATIENT: Silva. That’s my last name.
+[00:51.2] AGENT: Thank you. To confirm, your full name is Martuselva Silva and your date of birth is February 19th, 1957. Is that correct?
+[00:52.5] AGENT: Thanks for clarifying.
+[00:57.2] AGENT: Please spell out your first name for me, along with your last name and date of birth.
+[00:59.4] AGENT: So I can make sure I have it right.
+[01:02.1] PATIENT: It’s not quite right. My first name is Marta, spelled M A R T A. My last name is Silva. And my date of birth is February 19, 1957. Could you read that back to me?
+[01:22.5] AGENT: I have your name as Marta Silva and your date of birth as February 19, 1957. Is that correct?
+[01:25.0] PATIENT: Yes, that’s correct.
+
+I’m hoping to get a refill for my blood pressure prescription. I’ve got about four days left, so could you tell me how long it will take before I can pick it up? And do I need to do anything else on my end?
+[01:40.5] PATIENT: Okay,
+[01:40.5] AGENT: Transferring you now, thank you.
+[01:45.5] AGENT: Hello, you've reached the pretty good AI test line. Goodbye.
+[01:46.6] PATIENT: Oh—alright then. I didn’t get an answer about the refill timing, but thank you anyway. Goodbye.

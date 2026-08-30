@@ -1,0 +1,24 @@
+[00:04.7] AGENT: This call may be recorded for quality and training purposes.
+[00:06.8] AGENT: Para español, oprima el dos.
+[00:13.5] AGENT: Thanks for calling Pivot Point Orthopedics, part of PrettyGood AI. How may I help you today?
+[00:15.2] PATIENT: Hi. Yeah, I was hoping to set up an appointment sometime after work next week. Nothing super specific yet, just something in that window if you’ve got availability.
+[00:29.4] AGENT: Can I get your full name and date of birth to look up your chart?
+[00:30.8] PATIENT: Yeah, it’s Ryan Whitfield. Date of birth is January 15, 1987.
+[00:48.9] AGENT: I have your name as Ryan Whitfield and your date of birth as January 15, 1987. Is that correct?
+[00:49.4] PATIENT: Yep, that’s correct. You’ve got it right.
+[00:58.9] AGENT: Thanks for confirming. One moment while I look up your chart.
+[00:59.1] PATIENT: Sure, no problem.
+[01:04.4] AGENT: Thanks for your patience.
+[01:06.3] AGENT: I'm pulling up your information now.
+[01:12.3] AGENT: Would you like to use your phone number to look up your record? If so, please provide the number you have on file with us.
+[01:14.2] AGENT: If you're not sure, just let me know.
+[01:16.1] PATIENT: Yeah, the number should be 805-555-0136. If that doesn’t pull it up, I can just wait.
+[01:38.5] AGENT: Your phone number is 805-555-0136, and your date of birth is January 15, 1987.
+[01:39.5] AGENT: Is that correct?
+[01:41.2] PATIENT: Yep, that’s correct. So if that’s all set, I’m hoping we can find something sometime after work next week, if you’ve got a late slot open.
+[01:58.9] AGENT: I can't proceed further right now, but I can make sure our clinic support team follows up with you. Would you like me to connect you to a live agent?
+[01:59.8] PATIENT: Yeah, that works. If someone can help me book something after work next week, that’d be great. Please connect me, thanks.
+[02:10.2] AGENT: Transferring you now, thank you.
+[02:10.5] PATIENT: Okay, thanks. I’m standing
+[02:15.3] AGENT: Hello, you've reached the pretty good AI test line. Goodbye.
+[02:17.7] PATIENT: Oh, okay. That was... not what I was expecting. I was trying to get connected to someone to book an appointment after work next week. If this is the end of the line, I guess I’ll have to call back the clinic directly.

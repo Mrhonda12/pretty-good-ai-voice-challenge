@@ -1,0 +1,20 @@
+[00:04.3] AGENT: This call may be recorded for quality and training purposes.
+[00:07.1] AGENT: Para español, oprima el dos.
+[00:12.9] AGENT: Thanks for calling Pivot Point Orthopedics, part of Pretty Good AI. How may I help you today?
+[00:15.6] PATIENT: Hi, yeah, I’m just trying to find out if you take a Blue Shield PPO plan through my employer. I haven’t booked anything yet. I just don’t want a surprise bill. Could you tell me if that plan is accepted there?
+[00:35.1] AGENT: I can help check on insurance, but first, may I have your full name and date of birth?
+[00:36.3] PATIENT: It’s Tomas Herrera. And my date of birth is September 30, 1996.
+[00:52.6] AGENT: Just to confirm, I have your name as Tomas Harare and your date of birth as September 30, 1996?
+[00:53.6] AGENT: That correct?
+[00:55.7] PATIENT: Not quite. My last name is Herrera, not Harare. First name Tomas, last name Herrera. Could you repeat it back to me so I know it’s right?
+[01:16.6] AGENT: Sure, I have your first name as Thomas, last name Herrera, and your date of birth as September 30, 1996.
+[01:19.3] PATIENT: Close, but not quite. It’s Tomas, not Thomas. Last name Herrera. My date of birth is September 30, 1996. Could you repeat my first name and last name back to me again so I know they match?
+[01:42.4] AGENT: Your first name is Thomas, and your last name is Herrera. Your date of birth is September 30, 1996, is that correct?
+[01:45.4] PATIENT: It’s still not quite right. My first name is Tomas, with no “h” after the T. Last name Herrera. My date of birth is September 30, 1996. Could you say “Tomas Herrera” back to me exactly, so I can be sure you’ve got it?
+[02:26.1] AGENT: Thanks for clarifying. Since I'm unable to find your record, I can't confirm insurance details for your specific account. However, Pivot Point Orthopedics does accept most major insurance plans, including many Blue Shield PPO plans. For details about your exact coverage, it's best to call the clinic directly or check with your insurance provider. Would you like to speak with our patient support team for more help?
+[02:29.0] PATIENT: I appreciate that, but “most plans” is a little vague for me. I need to know about my specific Blue Shield PPO through work. If you can’t confirm it, what’s the exact next step? Is there a number for patient support, and if I book before it’s confirmed, am I taking on the risk of a surprise bill?
+[02:50.9] AGENT: I understand you want a clear answer about your specific Blue Shield PPO plan. Since I can't access your insurance details without a matching record, I'll connect you to our patient support team who can help you directly. Please stay on the line.
+[02:52.4] AGENT: Transferring you now, thank you.
+[02:53.0] PATIENT: Okay, thanks. I’ll hold.
+[02:57.6] AGENT: Hello, you've reached the Pretty Good AI test line. Goodbye.
+[03:00.2] PATIENT: Uh, okay... that sounded like a test line. So I guess I can’t actually confirm anything here. I still don’t have a clear answer on my coverage. If there’s nothing else, I’ll hang up and try another route.

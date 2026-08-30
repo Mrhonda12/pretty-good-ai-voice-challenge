@@ -1,0 +1,26 @@
+[00:04.3] AGENT: This call may be recorded for quality and training purposes.
+[00:06.8] AGENT: Para español, oprima el dos.
+[00:13.2] AGENT: Thanks for calling Pivot Point Orthopedics. How may I help you today?
+[00:16.4] PATIENT: Hi, this is Bill Trainor. I was told you stay open late on Thursdays, but now I’m hearing something that doesn’t match. I’m not certain who told me, only that I arranged my week around that. Could you check and tell me which is correct?
+[00:34.6] AGENT: I can check that for you. Before I do, may I have your full date of birth?
+[00:35.2] PATIENT: December 11, 1963.
+[00:45.3] AGENT: Just to confirm, could you please spell your first and last name for me?
+[00:49.0] AGENT: I have your date of birth as December 11, 1963.
+[00:50.1] PATIENT: Bill Trainor. Last name is T-R-A-I-N-O-R.
+[01:05.5] AGENT: I have your last name as Trainer, first name Bill, date of birth December 11, 1963.
+[01:11.7] AGENT: And phone number 805-876-9839.
+[01:13.1] AGENT: Is all of that correct?
+[01:17.7] PATIENT: Not quite right. My last name is Trainor, spelled T-R-A-I-N-O-R. And the phone number you read isn’t mine. My number is 805, 555, 0182. Could you repeat just the phone number back to me? Then I’d really like to get back to checking the Thursday hours.
+[01:41.2] AGENT: I have your number as 805.
+[01:42.5] AGENT: Five five five
+[01:43.2] PATIENT: Go ahead and finish the last four
+[01:48.2] AGENT: Is that correct? Once confirmed, I'll check the Thursday hours for you.
+[01:51.1] PATIENT: It’s not quite right yet. The last four digits are 0 1 8 2. Could you repeat the full number back to me, just to be sure? Then please go ahead and check the Thursday hours.
+[02:06.3] AGENT: I have your number as 805-555
+[02:09.2] AGENT: 0182, is that correct?
+[02:12.3] AGENT: Once you confirm, I'll check the Thursday hours for you.
+[02:13.8] PATIENT: Yes, that’s correct. Thank you. Please go ahead and check the Thursday hours so I know what I should rely on.
+[02:31.4] AGENT: Pivot Point Orthopedics is open on Thursdays from 9 am to 4 pm. If you need to schedule or confirm an appointment, just let me know.
+[02:34.4] PATIENT: Okay, that doesn’t match what I remember being told. I was told you stayed open late on Thursdays, and I planned my week around that. How could that mix-up have happened? And going forward, should I rely on 9 to 4 as the definitive Thursday hours?
+[03:05.6] AGENT: Our current Thursday hours are 9 a.m. to 4 p.m. Sometimes hours can change, or there may have been a special schedule in the past. For now you should rely on 9 a.m. to 4 p.m. for Thursdays. If you need to book or confirm a visit, I can help with that.
+[03:08.3] PATIENT: Alright. So for now I should rely on Thursdays being 9 a.m. to 4 p.m., and the late hours I heard were likely a special schedule or an old change. If that’s not right, please correct me. Otherwise, that answers my question. Thanks for checking. Bye.

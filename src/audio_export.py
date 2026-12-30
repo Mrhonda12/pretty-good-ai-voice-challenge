@@ -301,6 +301,8 @@ def export_mp3(
                 f"(drift {drift:.0f}ms exceeds {tolerance:.0f}ms)"
             )
 
+        # Publish only validated compressed audio. If export fails, the WAV
+        # master remains authoritative and is saved independently by the caller.
         size = temp_path.stat().st_size
         os.replace(temp_path, mp3_path)
         log.info(

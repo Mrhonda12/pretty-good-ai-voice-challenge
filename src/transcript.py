@@ -45,6 +45,9 @@ class TranscriptRecorder:
         text = (text or "").strip()
         if not text:
             return None
+        # This timestamp is the local clock when text is committed, not a
+        # sample-level alignment with speech. For exact sound timing inspect
+        # the WAV tracks built from the media timestamps and playback cursor.
         turn = TranscriptTurn(speaker=speaker, text=text, start_ms=self.elapsed_ms())
         self.turns.append(turn)
         log.info("[%6d ms] %-7s | %s", turn.start_ms, speaker, text)

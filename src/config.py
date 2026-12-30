@@ -120,6 +120,8 @@ class Config:
     @property
     def websocket_url(self) -> str:
         """The wss:// URL Twilio will connect its media stream to."""
+        # This derives a URL; it does not verify a tunnel. If a tunnel was
+        # restarted, the new base URL must be loaded by both processes.
         return self.public_base_url.replace("https://", "wss://").replace(
             "http://", "ws://"
         ) + "/media-stream"

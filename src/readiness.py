@@ -409,6 +409,9 @@ def assess_readiness(
     )
     report.checks.append(ngrok)
 
+    # The public endpoint is a third, distinct check. A recognised local TLS
+    # loopback failure is a warning only when both earlier checks succeeded;
+    # never disable certificate validation to make the warning disappear.
     locally_verified = local.severity == OK and ngrok.severity == OK
 
     public = check_public_loopback(

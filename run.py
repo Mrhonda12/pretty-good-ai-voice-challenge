@@ -366,6 +366,9 @@ def cmd_live_call(scenario_id: str, confirmed: bool) -> int:
         )
         return 2
 
+    # Diagnose in order: configuration/preflight, serving process/tunnel,
+    # then the ledger reservation in LiveCallRunner.dial. A refusal here is
+    # not a carrier failure; do not bypass it by calling the placer directly.
     cfg = Config.load()
     budget = CallBudget(
         max_calls=cfg.max_calls_per_run, max_call_seconds=cfg.max_call_seconds

@@ -39,6 +39,9 @@ silences and overlapping speech survive.
 
 Full detail in **[ARCHITECTURE.md](ARCHITECTURE.md)**.
 
+For a local diagnostic checklist and code-file map, see
+**[TROUBLESHOOTING.md](TROUBLESHOOTING.md)**.
+
 ## Tech stack
 
 | | |

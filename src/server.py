@@ -106,6 +106,10 @@ def create_app(state: AppState | None = None) -> FastAPI:
     @app.get("/health")
     async def health() -> dict[str, Any]:
         s: AppState = app.state.caller
+        # A healthy HTTP response alone proves only that FastAPI answered.
+        # Readiness also requires production mode, a wired relay, matching
+        # scenario and stream URL. The counters below help locate missing
+        # /twiml requests versus a stream that reached this process.
         return {
             "status": "ok",
             "mode": s.mode,

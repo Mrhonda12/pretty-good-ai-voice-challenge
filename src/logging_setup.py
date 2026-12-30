@@ -38,6 +38,9 @@ class SecretFilter(logging.Filter):
 
     def __init__(self) -> None:
         super().__init__()
+        # Only configured values captured by this filter are scrubbed here.
+        # Never treat log filtering as permission to publish raw artifacts or
+        # print environment variables while diagnosing authentication.
         self._secrets = [
             value
             for name in _SECRET_ENV_VARS

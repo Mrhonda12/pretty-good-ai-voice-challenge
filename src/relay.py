@@ -73,6 +73,9 @@ class MediaRelay:
     async def run(self) -> None:
         """Run both pumps until the call ends, errors, or times out."""
         self.termination_reason = "running"
+        # Each direction is independent: inbound media can keep arriving even
+        # if the model leg stops. The first pump to finish ends both, and the
+        # outer finally joins them so no background relay survives the call.
         tasks = [
             asyncio.create_task(self._twilio_pump(), name="twilio-pump"),
             asyncio.create_task(self._realtime_pump(), name="realtime-pump"),
@@ -213,6 +216,9 @@ class MediaRelay:
         elif rt.is_output_transcript_done(event_type):
             self.transcript.flush_patient_text()
 
+        # Patient output deltas and callee input transcription are different
+        # event families. A missing speaker's transcript is not by itself
+        # proof that its audio track was empty.
         elif event_type == rt.INPUT_TRANSCRIPT_DONE:
             self.transcript.add_turn("agent", message.get("transcript", ""))
 

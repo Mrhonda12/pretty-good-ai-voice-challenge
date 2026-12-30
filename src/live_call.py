@@ -174,6 +174,9 @@ class LiveStreamHandler:
                 #    the transcript of every call that ends by disconnect.
                 # 2. Metadata must be complete before write_artifacts(), since
                 #    notes added afterwards never reach metadata.json.
+                # The server owns these local files; the separate dialling
+                # process learns the provider's terminal status by polling.
+                # Missing artifacts must be investigated on the serving side.
                 result = self._collect(session, relay)
                 written = session.write_artifacts()
                 result["artifacts"] = {name: str(path) for name, path in written.items()}

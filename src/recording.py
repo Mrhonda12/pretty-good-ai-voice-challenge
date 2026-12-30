@@ -145,6 +145,8 @@ class Track:
 
     def render(self, total_ms: float | None = None) -> bytes:
         """Flatten to a contiguous PCM buffer, silence filling the gaps."""
+        # The common track length keeps stereo channels aligned even when one
+        # speaker starts late or remains silent. Do not trim silence per track.
         length_ms = self.duration_ms if total_ms is None else max(total_ms, self.duration_ms)
         buffer = bytearray(_ms_to_byte_offset(length_ms))
 

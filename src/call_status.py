@@ -116,6 +116,8 @@ async def poll_until_terminal(
         except Exception as exc:
             consecutive_errors += 1
             log.warning("Call status fetch failed (%d in a row): %s", consecutive_errors, exc)
+            # Unknown means status could not be confirmed, not that the call
+            # ended. Check the provider-side record before considering a retry.
             if consecutive_errors >= 5:
                 return CallOutcome("unknown", None, polls, timed_out=True)
             last_status = "unknown"

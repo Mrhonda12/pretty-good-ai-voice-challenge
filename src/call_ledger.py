@@ -252,6 +252,8 @@ class LiveCallLedger:
                     candidate.call_sid = call_sid
                     break
             self._write(entries)
+        # A pending entry can remain after a crash or a failed dial response.
+        # A missing SID alone is not proof that no call reached the carrier.
         entry.call_sid = call_sid
 
 
